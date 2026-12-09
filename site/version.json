@@ -1,28 +1,28 @@
 {
   "schema": 1,
-  "latest": "0.4.3",
-  "publishedAt": "2026-11-28",
+  "latest": "0.4.4",
+  "publishedAt": "2026-12-09",
   "releaseUrl": "https://github.com/ozkanceng/casthop/releases/latest",
   "siteUrl": "https://ozkanceng.github.io/casthop/",
   "notes": {
-    "tr": "Pardus, Windows, macOS, Android, Android TV ve iOS uygulamalarına modern yeni sürüm bildirimi ve Ayarlar'dan güncelleme denetimi eklendi.",
-    "en": "Added modern update notifications and Settings update checks across Pardus, Windows, macOS, Android, Android TV, and iOS."
+    "tr": "Tahtada daha net yazı: ekran tahtanın kendi çözünürlüğünde gönderilir, kaydırma bitince görüntü keskinleşir. Hatırlanan tahtaya hotspot'ta ilk dokunuşta bağlanma düzeltildi.",
+    "en": "Sharper text on the board: the screen is sent at the board's own resolution and sharpens when scrolling stops. Remembered boards now connect on the first tap over a hotspot."
   },
   "channels": {
     "pardus": {
-      "version": "0.4.3",
+      "version": "0.4.4",
       "url": "https://ozkanceng.github.io/casthop/#board"
     },
     "windows": {
-      "version": "0.4.3",
+      "version": "0.4.4",
       "url": "https://github.com/ozkanceng/casthop/releases/latest/download/casthop-setup-x86_64.exe"
     },
     "macos": {
-      "version": "0.4.3",
+      "version": "0.4.4",
       "url": "https://github.com/ozkanceng/casthop/releases/latest/download/casthop-mac.dmg"
     },
     "androidApk": {
-      "version": "0.4.3",
+      "version": "0.4.4",
       "url": "https://github.com/ozkanceng/casthop/releases/latest"
     },
     "androidPlay": {
@@ -30,7 +30,7 @@
       "url": "https://play.google.com/store/apps/details?id=com.sorumatik.casthop"
     },
     "androidTv": {
-      "version": "0.4.3",
+      "version": "0.4.4",
       "url": "https://github.com/ozkanceng/casthop/releases/latest"
     }
   }

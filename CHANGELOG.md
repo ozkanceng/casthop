@@ -4,6 +4,18 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
+## [0.4.4] - 2026-12-09
+
+### Düzeltildi / Fixed
+- **Hatırlanan tahtaya ilk dokunuşta bağlanma (Android):** Telefon hotspot'u her açılışta yeni adres verdiğinde hatırlanan tahtaya ilk dokunuş bazen bağlanmıyor, "Tekrar dene" ise bağlanıyordu. mDNS araması artık ilk denemeyle aynı anda başlar (8 sn); tahta yeni bir adreste bulunursa eski adreslerin zaman aşımı beklenmez. Hızlı tekrar "Tekrar dene" ile aynı taze adresleri kullanır, tek bir eski adresin "port kapalı"/"başka tahta" yanıtı artık diğer adresleri engellemez, Android 10–13'te mDNS çözümleme çakışmasında tahta kaybolmaz.
+
+### Değiştirildi / Changed
+- **Tahtada net yazı (Android gönderici, Pardus/Windows alıcı):**
+  - **Tahtaya özgü çözünürlük:** Ekran yansıtmada En iyi kalite, Dengeli ve Zayıf ağ artık tahtanın kendi çözünürlüğünü gönderir (1080p tahta + 16:10 tablet: 1600×1000 / 1280×800 yerine 1728×1080). Zayıf ağ ve hotspot başlangıcı yazıyı küçültmek yerine kare hızını (30 fps) ve bit hızını düşürür; bit hızı sınırları ve ağ yükü değişmedi. Kalite basamakları kodlayıcıyı yeniden kurmadan geçer. Çok zayıf ağ 1280 uzun kenar / 20 fps oldu (önce 960 / 24); yazılım kodlayıcı yedeği bununla başlar. Kamera modu değişmedi.
+  - **Durağan ekran yenilemesi:** Kaydırma bitip ekran durunca (300 ms) resim daha yüksek bit hızıyla bir kez daha anahtar kare olarak gönderilir; yazılar ~0,3 sn içinde keskinleşir. Bağlantı zorlanıyorsa yapılmaz, en sık 3 sn'de birdir.
+  - **Alıcıda birebir piksel:** Ekrana sığan ve en çok %4 büyütülecek kare (ör. 1728×1072, 1080p tahtada) yeniden örneklenmeden kendi boyutunda, tam piksele hizalı gösterilir.
+  - Ön ayar açıklamaları güncellendi; "Çok zayıf ağ" adından "Hotspot" kaldırıldı (hotspot artık otomatik olarak Zayıf ağ ile, net çözünürlükte başlar).
+
 ## [0.4.3] - 2026-11-28
 
 ### Eklendi / Added

@@ -1,3 +1,12 @@
+casthop (0.4.4) unstable; urgency=medium
+
+  * Release 0.4.4 (Android: remembered boards connect on the first tap
+    after a hotspot hands out new addresses; sharper text: board-native
+    screen resolution, still-screen refresh keyframe; receiver shows
+    near-native frames pixel for pixel).
+
+ -- CastHop Authors <casthop@users.noreply.github.com>  Wed, 09 Dec 2026 22:45:00 +0300
+
 casthop (0.4.3) unstable; urgency=medium
 
   * Release 0.4.3 (cross-platform update notifications across Pardus,
