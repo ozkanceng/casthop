@@ -75,6 +75,9 @@ public class BitrateController(private val config: Config) {
     /** Kodlayıcıya son uygulanan (ya da uygulanacak) bit hızı. */
     public val appliedBps: Long get() = applied
 
+    /** The rate went down within the last [windowMs] (the network was congested lately). */
+    public fun decreasedWithin(nowMs: Long, windowMs: Long): Boolean = nowMs - lastDecreaseMs < windowMs
+
     /** Denetleyicinin iç hedefi (uygulanan değerden küçük farklarla ayrışabilir). */
     public val targetBps: Long get() = kotlin.math.round(target).toLong()
 

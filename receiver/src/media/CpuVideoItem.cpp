@@ -1,6 +1,7 @@
 #include "media/CpuVideoItem.h"
 
 #include "app/ReceiverService.h"
+#include "media/VideoFit.h"
 #include "media/VideoPipeline.h"
 
 #include <QImage>
@@ -55,11 +56,12 @@ QImage wrapSample(GstSample* sample) {
                   QImage::Format_RGBA8888_Premultiplied, releaseFrame, mapped);
 }
 
-QRectF fitted(const QSize& frame, const QRectF& box) {
-    if (frame.isEmpty() || box.isEmpty())
+/// fitVideo works in device pixels, so a nearly 1:1 frame lands on whole screen pixels at any scale factor.
+QRectF fitted(const QSize& frame, const QRectF& box, qreal dpr) {
+    if (frame.isEmpty() || box.isEmpty() || dpr <= 0)
         return box;
-    const QSizeF size = QSizeF(frame).scaled(box.size(), Qt::KeepAspectRatio);
-    return QRectF(box.center() - QPointF(size.width(), size.height()) / 2, size);
+    const VideoRect r = fitVideo(frame.width(), frame.height(), box.width() * dpr, box.height() * dpr);
+    return QRectF(box.x() + r.x / dpr, box.y() + r.y / dpr, r.width / dpr, r.height / dpr);
 }
 
 } // namespace
@@ -113,7 +115,7 @@ QSGNode* CpuVideoItem::updatePaintNode(QSGNode* old, UpdatePaintNodeData*) {
         }
     }
     if (node)
-        node->setRect(fitted(m_frameSize, boundingRect()));
+        node->setRect(fitted(m_frameSize, boundingRect(), window()->effectiveDevicePixelRatio()));
     return node;
 }
 

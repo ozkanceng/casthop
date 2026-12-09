@@ -541,3 +541,20 @@ Amaç: Telefonun mobil internet hotspot'u üzerinden Pardus ETAP akıllı tahtay
 | 9 | Yansıtma sırasında başka uygulamaya geçin; tahta Wi-Fi'ını 2–3 sn kesip açın | `PARTIAL_WAKE_LOCK` + foreground service ile yayın sürer; kısa kopma sonrası tekrar kod girmeden otomatik `RESUME` olur | ☐ |
 | 10 | Ayarlar → **Güç ve arka plan** → **Pil ayarlarını aç** ile kısıtlamayı kaldırıp geri dönün | Durum otomatik olarak yeşil "Pil optimizasyonu kapalı" metnine döner | ☐ |
 | 11 | Karanlık sınıfta QR tarayıcıyı açıp fener düğmesine dokunun | Fener açılıp kapanır, animasyonlu tarama çizgisi görünür; alttaki **Kod ile** / **IP ile** düğmeleri doğrudan geçiş yapar | ☐ |
+
+## Hatırlanan tahtaya ilk dokunuş ve net yazı (gerçek tablet ve tahta)
+
+Amaç: hotspot yeniden açıldıktan sonra hatırlanan tahtaya ilk dokunuşta bağlanma; yansıtılan yazıların tahtada tablet kadar net olması (tahtaya özgü çözünürlük, durağan ekran yenilemesi, alıcıda birebir piksel).
+
+| # | Adım | Beklenen | ✓ |
+|---|---|---|---|
+| 1 | Telefon hotspot'unu kapatıp açın (yeni adres/alt ağ), tablet ve tahtayı bağlayın, uygulamayı açar açmaz hatırlanan tahtaya dokunun | İlk dokunuşta bağlanır (≤ ~8 sn); logcat `YansitMirror`: `mDNS yeni adres buldu … eski adaylar bırakılıyor` veya `mDNS taze adres buldu`; "Tekrar dene" gerekmez | ☐ |
+| 2 | Aynı denemeyi Android 10–13 tablette yapın | `YansitNsd` logunda `çözümlenemedi … (3)` görülse bile tahta bulunur, bağlanır | ☐ |
+| 3 | Tahtanın eski IP'sini başka bir cihaza verin (veya eski IP'de kapalı port), hatırlanan tahtaya dokunun | "Port kapalı" / "Başka tahta" hatası çıkmaz; güncel adresle bağlanır | ☐ |
+| 4 | 1080p tahtada Dengeli ve hotspot'ta (Zayıf ağ başlangıcı) yansıtın | logcat `kodlayıcı: … 1728x1080` (hizalama 16 ise `1728x1072`); alıcı logu `video boyutu: 1728x10xx`; kalite basamağı değişince `kodlayıcı:` satırı yeniden yazılmaz (yalnız Çok zayıf ağda) | ☐ |
+| 5 | İnce yazılı bir PDF'i kaydırın ve durun; tahtaya 2–3 m'den bakın | Kaydırma bitince ≤ ~0,5 sn içinde yazılar keskinleşir; tabletteki görüntüyle karşılaştırıp fotoğraflayın (önce/sonra) | ☐ |
+| 6 | Durağan slaytta 2 dk bekleyin; canlı kartta Mbps ve tahta logunda alınan bit hızını izleyin | Boşta trafik düşük kalır (yalnız saniyede ~2 yeniden çizim + 10 sn'de bir IDR); CBR dolgusu yapan kodlayıcıda boşta trafik yükselirse not edin | ☐ |
+| 7 | Metin düzenleyicide yanıp sönen imleçle bekleyin | IDR fırtınası yok: yenileme en sık 3 sn'de bir; gecikme ve akıcılık değişmez | ☐ |
+| 8 | Hotspot'ta 10 dk sunum + video (#8 hotspot testindeki gibi) | Donma/kilitlenme önceki sürümden kötü değil; yenileme sonrası bit hızı sahte düşüş yaşamaz (canlı kart Mbps testere dişi yapmaz) | ☐ |
+| 9 | 4K tahtada Dengeli | `kodlayıcı: … 1920x1200`; görüntü sığdırılır, yazılar 1600 uzun kenarlı eski sürümden net | ☐ |
+| 10 | Kamera modunda belge kamerası | Önceki gibi (Dengeli 1600×900@60); kamera davranışı değişmedi | ☐ |

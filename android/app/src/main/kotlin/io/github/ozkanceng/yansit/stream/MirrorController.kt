@@ -40,6 +40,7 @@ import io.github.ozkanceng.yansit.protocol.client.IncompatibleReceiverException
 import io.github.ozkanceng.yansit.protocol.client.PinnedTls
 import io.github.ozkanceng.yansit.protocol.client.SenderClient
 import io.github.ozkanceng.yansit.protocol.client.Session
+import io.github.ozkanceng.yansit.sender.ContentKind
 import io.github.ozkanceng.yansit.sender.LinkState
 import io.github.ozkanceng.yansit.sender.MirrorSession
 import io.github.ozkanceng.yansit.sender.MirrorStats
@@ -62,7 +63,10 @@ import kotlinx.coroutines.launch
 import java.io.IOException
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 private const val TAG = "YansitMirror"
 
@@ -182,10 +186,68 @@ object MirrorController {
         }
     }
 
+    /**
+     * One mDNS search for a remembered board on its own thread, next to the first connection attempt ([hello]).
+     * [onFound] runs on that thread once the board is found.
+     */
+    private class MdnsLookup(
+        private val context: Context,
+        private val fingerprint: Bytes,
+        private val timeoutMs: Long,
+        private val onFound: (DiscoveredBoard) -> Unit,
+    ) {
+        private val stop = AttemptCanceller()
+        private val done = CountDownLatch(1)
+        private val result = AtomicReference<DiscoveredBoard?>(null)
+
+        fun start() {
+            Thread({
+                try {
+                    val found = BoardDiscovery(context).findByFingerprint(
+                        fingerprint = fingerprint,
+                        timeoutMs = timeoutMs,
+                        cancelSignal = stop.cancelled,
+                        onRegisterCancel = stop::registerCancel,
+                    )
+                    if (found != null && found.hosts.isNotEmpty()) {
+                        result.set(found)
+                        onFound(found)
+                    }
+                } catch (e: RuntimeException) {
+                    Log.w(TAG, "mDNS araması", e)
+                } finally {
+                    done.countDown()
+                }
+            }, "mdns-lookup").apply {
+                isDaemon = true
+                start()
+            }
+        }
+
+        /** The board as found; `null` once the search ran out of time or was cancelled. */
+        fun await(): DiscoveredBoard? {
+            try {
+                done.await(timeoutMs + MDNS_LOOKUP_SLACK_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+            return result.get()
+        }
+
+        fun cancel() = stop.cancel()
+    }
+
     /** Uzun kopmada eşleştirmeyle yeniden bağlanma denemesi süresi. */
     private const val LONG_RECONNECT_WINDOW_NS = 60_000_000_000L
     private const val TRANSIENT_RETRY_DELAY_MS = 350L
+    /** mDNS when the live cache's answer failed (it was seen within the last 45 s, so it is usually quick). */
     private const val MDNS_REDISCOVERY_TIMEOUT_MS = 3500L
+    /**
+     * mDNS next to the first attempt on a remembered board: a phone hotspot's multicast and a board's Wi-Fi in power
+     * saving can take several seconds to answer; 3.5 s after the attempt failed was often not enough.
+     */
+    private const val MDNS_LOOKUP_TIMEOUT_MS = 8000L
+    private const val MDNS_LOOKUP_SLACK_MS = 500L
 
     /** Upper limit for camera mode; the preset and the receiver can lower it. */
     private const val CAMERA_MAX_WIDTH = 1920
@@ -322,6 +384,7 @@ object MirrorController {
         val initialRawHosts: List<String>
         var port: Int
         val fp: Bytes?
+        val live = (target as? ConnectTarget.Remembered)?.let { BoardDiscovery.cachedByFingerprint(it.board.fingerprint) }
         when (target) {
             is ConnectTarget.Qr -> {
                 initialRawHosts = target.payload.hosts
@@ -329,7 +392,6 @@ object MirrorController {
                 fp = target.payload.certFingerprint
             }
             is ConnectTarget.Remembered -> {
-                val live = BoardDiscovery.cachedByFingerprint(target.board.fingerprint)
                 initialRawHosts = if (live != null && live.hosts.isNotEmpty()) {
                     port = live.port
                     BoardStore.mergeHosts(null, live.hosts, target.board.hosts)
@@ -355,59 +417,107 @@ object MirrorController {
         val fpPrefix = (target as? ConnectTarget.Discovered)?.board?.fingerprintPrefix
         val deviceInfo = buildDeviceInfo(settings)
 
-        fun raceTls(candidateHosts: List<String>, candidatePort: Int): ConnectFirstResult = PinnedTls.connectFirst(
+        fun raceTls(
+            candidateHosts: List<String>,
+            candidatePort: Int,
+            race: AttemptCanceller = canceller,
+        ): ConnectFirstResult = PinnedTls.connectFirst(
             hosts = candidateHosts,
             port = candidatePort,
             expectedFingerprint = fp,
             expectedPrefix = fpPrefix,
             socketFactoryProvider = { h -> NetworkDiagnostics.socketFactoryFor(appContext, h) },
-            cancelSignal = canceller.cancelled,
-            onRegisterSocket = canceller::registerSocket,
+            cancelSignal = race.cancelled,
+            onRegisterSocket = { s ->
+                canceller.registerSocket(s)
+                if (race !== canceller) race.registerSocket(s)
+            },
         )
 
         onStep(ConnectStep.SEARCHING)
         Log.i(TAG, "bağlanılıyor: adaylar=$hosts port=$port tür=${target::class.simpleName}")
-        var connectResult = raceTls(hosts, port)
-        var mdnsStatus = ""
 
-        // Hatırlanan tahtanın IP'si DHCP ile değiştiyse (timeout, REFUSED veya başka tahtanın IP'si → FingerprintMismatch),
-        // mDNS üzerinden parmak izine göre güncel adresi bul.
-        if (connectResult is ConnectFirstResult.Failed &&
-            connectResult.incompatible == null &&
-            target is ConnectTarget.Remembered &&
-            !canceller.cancelled.get()
-        ) {
-            Log.i(TAG, "ilk deneme başarısız (refused=${connectResult.refused}, mismatch=${connectResult.fingerprintMismatch != null}), mDNS aranıyor")
-            val rediscovered = BoardDiscovery(appContext).findByFingerprint(
-                fingerprint = target.board.fingerprint,
-                timeoutMs = MDNS_REDISCOVERY_TIMEOUT_MS,
-                cancelSignal = canceller.cancelled,
-                onRegisterCancel = canceller::registerCancel,
-            )
-            if (rediscovered != null && rediscovered.hosts.isNotEmpty() && !canceller.cancelled.get()) {
-                val freshHosts = NetworkDiagnostics.prioritizeHosts(appContext, rediscovered.hosts)
-                hosts = BoardStore.mergeHosts(null, freshHosts, hosts)
-                port = rediscovered.port
-                boards.updateHosts(target.board.fingerprint, freshHosts, port)
-                mdnsStatus = "mDNS:${freshHosts.first()}"
-                Log.i(TAG, "mDNS taze adres buldu: $freshHosts:$port")
-                connectResult = raceTls(freshHosts, port)
-            } else {
-                mdnsStatus = "mDNS:yok"
+        // A remembered board the passive scan has not seen lately may sit at a new address (a hotspot hands out new
+        // ones each time it is turned on): mDNS starts now, next to the race on the stored addresses, instead of
+        // after it failed. If it finds the board at none of the addresses being tried, that race is dropped at once.
+        val firstRace = AttemptCanceller()
+        canceller.registerCancel { firstRace.cancel() }
+        val lookup = if (target is ConnectTarget.Remembered && live == null) {
+            val tried = hosts
+            MdnsLookup(appContext, target.board.fingerprint, MDNS_LOOKUP_TIMEOUT_MS) { found ->
+                if (ConnectCandidates.abandonsStale(found.hosts, tried)) {
+                    Log.i(TAG, "mDNS yeni adres buldu (${found.hosts}), eski adaylar bırakılıyor")
+                    firstRace.cancel()
+                }
+            }.also {
+                canceller.registerCancel(it::cancel)
+                it.start()
             }
+        } else {
+            null
         }
 
-        // Ders arası soğuk ARP / Wi-Fi güç tasarrufu uyanması için geçici ağ hatasında 1 kez otomatik tekrar.
-        if (connectResult is ConnectFirstResult.Failed &&
-            connectResult.incompatible == null &&
-            connectResult.fingerprintMismatch == null &&
-            !connectResult.refused &&
-            !canceller.cancelled.get()
-        ) {
-            if (sleepCancellable(TRANSIENT_RETRY_DELAY_MS, canceller)) {
-                Log.i(TAG, "soğuk ARP/Wi-Fi uyanma tekrarı: $hosts:$port")
-                connectResult = raceTls(hosts, port)
+        var connectResult: ConnectFirstResult
+        var mdnsStatus = ""
+        try {
+            connectResult = raceTls(hosts, port, firstRace)
+
+            // Hatırlanan tahtanın IP'si DHCP ile değiştiyse (timeout, REFUSED veya başka tahtanın IP'si →
+            // FingerprintMismatch), mDNS üzerinden parmak izine göre güncel adresi bul.
+            if (connectResult is ConnectFirstResult.Failed &&
+                connectResult.incompatible == null &&
+                target is ConnectTarget.Remembered &&
+                !canceller.cancelled.get()
+            ) {
+                Log.i(TAG, "ilk deneme başarısız (refused=${connectResult.refused}, mismatch=${connectResult.fingerprintMismatch != null}), mDNS bekleniyor")
+                val rediscovered = if (lookup != null) {
+                    lookup.await()
+                } else {
+                    // The live cache had an answer and it did not work: look again, it may be out of date.
+                    BoardDiscovery(appContext).findByFingerprint(
+                        fingerprint = target.board.fingerprint,
+                        timeoutMs = MDNS_REDISCOVERY_TIMEOUT_MS,
+                        cancelSignal = canceller.cancelled,
+                        onRegisterCancel = canceller::registerCancel,
+                    )
+                }
+                if (rediscovered != null && rediscovered.hosts.isNotEmpty() && !canceller.cancelled.get()) {
+                    val freshHosts = NetworkDiagnostics.prioritizeHosts(appContext, rediscovered.hosts)
+                    hosts = BoardStore.mergeHosts(null, freshHosts, hosts)
+                    port = rediscovered.port
+                    boards.updateHosts(target.board.fingerprint, freshHosts, port)
+                    mdnsStatus = "mDNS:${freshHosts.first()}"
+                    Log.i(TAG, "mDNS taze adres buldu: $freshHosts:$port")
+                    connectResult = raceTls(freshHosts, port)
+                } else {
+                    mdnsStatus = "mDNS:yok"
+                }
             }
+
+            // Ders arası soğuk ARP / Wi-Fi güç tasarrufu uyanması için geçici ağ hatasında 1 kez otomatik tekrar.
+            if (connectResult is ConnectFirstResult.Failed &&
+                connectResult.incompatible == null &&
+                connectResult.fingerprintMismatch == null &&
+                !connectResult.refused &&
+                !canceller.cancelled.get()
+            ) {
+                if (sleepCancellable(TRANSIENT_RETRY_DELAY_MS, canceller)) {
+                    // What "Tekrar dene" would use: the passive scan may have refreshed the record meanwhile.
+                    if (target is ConnectTarget.Remembered) {
+                        val newest = BoardDiscovery.cachedByFingerprint(target.board.fingerprint)
+                        val stored = boards.find(target.board.fingerprint)
+                        val (merged, mergedPort) = ConnectCandidates.refresh(
+                            newest?.hosts, newest?.port, stored?.hosts, stored?.port, hosts, port,
+                        )
+                        hosts = NetworkDiagnostics.prioritizeHosts(appContext, merged)
+                        port = mergedPort
+                    }
+                    Log.i(TAG, "soğuk ARP/Wi-Fi uyanma tekrarı: $hosts:$port")
+                    connectResult = raceTls(hosts, port)
+                }
+            }
+        } finally {
+            lookup?.cancel()
         }
 
         if (canceller.cancelled.get()) return HelloResult.Failed(MirrorError.UNREACHABLE)
@@ -668,6 +778,7 @@ object MirrorController {
         val base = StreamPlanner.plan(
             CAMERA_MAX_WIDTH, CAMERA_MAX_HEIGHT, settings.preset,
             ReceiverDisplay(w.displayWidth, w.displayHeight, w.displayRefresh), encodersFor(settings, w), settings.overrides,
+            ContentKind.CAMERA,
         )
         if (base == null) {
             fail(MirrorError.NO_ENCODER)
@@ -790,7 +901,8 @@ object MirrorController {
 
     /**
      * Başlangıç ön ayarı: bu tahtada hatırlanan son kararlı ön ayar; telefon hotspot'unda veya 2,4 GHz Wi-Fi'da
-     * ilk saniye donmasını önlemek için en fazla [Preset.WEAK_NETWORK] (720p/30) ile yumuşak başlar,
+     * ilk saniye donmasını önlemek için en fazla [Preset.WEAK_NETWORK] (tahta çözünürlüğü, 30 fps, düşük bit hızı)
+     * ile yumuşak başlar,
      * ağ rahat taşırsa QualityGovernor kademeli olarak seçilen ön ayara yükseltir.
      */
     private fun startPreset(context: Context, onHotspot: Boolean): Preset {
@@ -993,15 +1105,16 @@ object MirrorController {
                 val (screenW, screenH) = currentDisplaySize(c.service)
                 val w = s.welcome
                 val (srcW, srcH) = FrameFit.planningSource(screenW, screenH, w.displayWidth, w.displayHeight)
+                // ULTRA_LOW: a software encoder cannot keep up with the board's full resolution.
                 val swPlan = StreamPlanner.plan(
-                    srcW, srcH, Preset.WEAK_NETWORK, ReceiverDisplay(w.displayWidth, w.displayHeight, w.displayRefresh),
+                    srcW, srcH, Preset.ULTRA_LOW, ReceiverDisplay(w.displayWidth, w.displayHeight, w.displayRefresh),
                     swEncoders, settings.overrides,
                 )
                 if (swPlan != null) {
                     Log.w(TAG, "donanım kodlayıcı başarısız, yazılım kodlayıcıya geçiliyor: ${swPlan.encoderName}")
                     synchronized(lock) {
                         c.plan = swPlan
-                        c.preset = Preset.WEAK_NETWORK
+                        c.preset = Preset.ULTRA_LOW
                     }
                     return swPlan
                 }
@@ -1011,9 +1124,10 @@ object MirrorController {
     }
 
     /**
-     * Ağ koşullarına göre kalite basamağı değiştirir (`1080p/60 ↔ 720p/30 ↔ 540p/24`); seçilen ön ayarı aşmaz.
-     * `ScreenSource` taze, kalıcı-olmayan kodlayıcı yüzeyi oluşturup GL ile tam hedef boyutta çizdiği için
-     * çözünürlük değişimi donanım kodlayıcılarda güvenle çalışır ve dar hotspot'ta IDR boyutunu yarı yarıya düşürür.
+     * Ağ koşullarına göre kalite basamağı değiştirir; seçilen ön ayarı aşmaz. Ekranda BEST ↔ BALANCED ↔ WEAK_NETWORK
+     * tahtanın kendi çözünürlüğünde kalır (metin net kalır): yalnız bit hızı ve kare hızı değişir, kodlayıcı sürer
+     * ([MirrorSession.retune]). Yalnız ULTRA_LOW daha küçük kare gönderir; `ScreenSource` taze kodlayıcı yüzeyini GL
+     * ile tam hedef boyutta çizdiği için bu boyut değişimi donanım kodlayıcılarda güvenle çalışır.
      */
     @Synchronized
     private fun stepQuality(step: QualityStep): Boolean {

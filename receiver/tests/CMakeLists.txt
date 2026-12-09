@@ -20,6 +20,7 @@ add_executable(yansit_tests
     test_session.cpp
     test_update_checker.cpp
     test_vectors.cpp
+    test_video_fit.cpp
 )
 target_compile_definitions(yansit_tests PRIVATE YANSIT_VECTORS_DIR="${YANSIT_VECTORS_DIR}")
 target_link_libraries(yansit_tests PRIVATE yansit_core nlohmann_json::nlohmann_json GTest::gtest GTest::gtest_main)

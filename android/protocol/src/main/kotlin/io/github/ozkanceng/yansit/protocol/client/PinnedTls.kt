@@ -185,12 +185,22 @@ public object PinnedTls {
             }, "tls-race-$host").apply { isDaemon = true; start() }
         }
 
-        var refused = false
+        // A stale address among several (an old DHCP lease now refusing, or another board's) must not decide the
+        // outcome for the others: refused / mismatch are reported only when every candidate failed that way.
+        var refusedCount = 0
+        var mismatchCount = 0
         var mismatch: FingerprintMismatchException? = null
         var incompatible: IncompatibleReceiverException? = null
         var lastError: IOException? = null
         val totalWaitMs = connectTimeoutMs.toLong() + handshakeTimeoutMs.toLong() + 500L
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalWaitMs)
+
+        fun failed(error: IOException?) = ConnectFirstResult.Failed(
+            refused = refusedCount == distinctHosts.size,
+            fingerprintMismatch = mismatch?.takeIf { mismatchCount == distinctHosts.size },
+            incompatible = incompatible,
+            lastError = error,
+        )
 
         repeat(distinctHosts.size) {
             val remainingNs = maxOf(0L, deadline - System.nanoTime())
@@ -199,26 +209,29 @@ public object PinnedTls {
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 closeLosers()
-                return ConnectFirstResult.Failed(refused, mismatch, incompatible, IOException("iptal edildi"))
+                return failed(IOException("iptal edildi"))
             } ?: run {
                 closeLosers()
-                return ConnectFirstResult.Failed(refused, mismatch, incompatible, lastError)
+                return failed(lastError)
             }
             when (result) {
                 is AttemptOutcome.Ok -> return ConnectFirstResult.Connected(result.host, result.socket)
                 is AttemptOutcome.Err -> {
                     val e = result.error
                     when {
-                        e is FingerprintMismatchException -> if (mismatch == null) mismatch = e
+                        e is FingerprintMismatchException -> {
+                            mismatchCount++
+                            if (mismatch == null) mismatch = e
+                        }
                         e is IncompatibleReceiverException -> if (incompatible == null) incompatible = e
-                        e is ConnectException && e.message?.contains("refused", ignoreCase = true) == true -> refused = true
+                        e is ConnectException && e.message?.contains("refused", ignoreCase = true) == true -> refusedCount++
                     }
                     lastError = e
                 }
             }
         }
         closeLosers()
-        return ConnectFirstResult.Failed(refused, mismatch, incompatible, lastError)
+        return failed(lastError)
     }
 
     private fun matchesPrefix(fingerprint: Bytes, prefix: Bytes): Boolean =

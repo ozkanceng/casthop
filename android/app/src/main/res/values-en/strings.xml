@@ -64,11 +64,11 @@
     <string name="perm_open_settings">Open settings</string>
     <string name="settings_quality">Picture quality</string>
     <string name="preset_best">Best quality</string>
-    <string name="preset_best_desc">1080p, 60 fps. 5 GHz Wi-Fi recommended.</string>
+    <string name="preset_best_desc">The board\'s resolution, 60 fps, highest bitrate. 5 GHz Wi-Fi recommended.</string>
     <string name="preset_balanced">Balanced</string>
-    <string name="preset_balanced_desc">Lower bitrate, smooth motion.</string>
+    <string name="preset_balanced_desc">The board\'s resolution, 60 fps, lower bitrate.</string>
     <string name="preset_weak">Weak network</string>
-    <string name="preset_weak_desc">720p, 30 fps for crowded or 2.4 GHz networks.</string>
+    <string name="preset_weak_desc">Text stays sharp: the board\'s resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots.</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_desc">Only values supported by this tablet are shown. The screen and network may still lower them.</string>
     <string name="settings_resolution">Maximum resolution</string>
@@ -227,8 +227,8 @@
     <string name="action_rename">Rename</string>
     <string name="action_torch_on">Turn flashlight on</string>
     <string name="action_torch_off">Turn flashlight off</string>
-    <string name="preset_ultra_low">Very weak network / Hotspot</string>
-    <string name="preset_ultra_low_desc">540p, 24 fps. Smoothest option for slow or noisy mobile hotspots.</string>
+    <string name="preset_ultra_low">Very weak network</string>
+    <string name="preset_ultra_low_desc">720p, 20 fps. Only when the link cannot carry even Weak network.</string>
     <string name="err_client_isolation">The network may be isolating devices</string>
     <string name="err_client_isolation_body">Both devices appear to be on the same network, but the connection timed out. Client isolation (AP Isolation) may be enabled on the school Wi-Fi or hotspot. Check that CastHop is open on the board and port 47800 is allowed, or retry with QR/IP.</string>
     <string name="step_searching">Searching for board…</string>

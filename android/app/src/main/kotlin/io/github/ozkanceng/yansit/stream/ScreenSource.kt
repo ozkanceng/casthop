@@ -11,6 +11,7 @@ import android.util.Log
 import android.view.Surface
 import io.github.ozkanceng.yansit.protocol.FrameFlags
 import io.github.ozkanceng.yansit.sender.EncodedFrame
+import io.github.ozkanceng.yansit.sender.StillListener
 import io.github.ozkanceng.yansit.sender.StreamPlan
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -26,6 +27,9 @@ private const val TAG = "YansitScreen"
  * moves the picture inside the same frame, black around it: the encoder keeps running, no new IDR.
  * GL also paces frames to the plan's rate; the encoder does not drop any itself. It holds a picture while the
  * network cannot take one ([setFrameGate]) and repeats the last one on a still screen ([IDLE_REDRAW_MS]).
+ * The VirtualDisplay only delivers a frame when something on the screen changed, so [STILL_AFTER_MS] without one
+ * means the screen stopped: the still listener hears it (a sharper refresh keyframe, StillRefresh) and hears again
+ * before the next change is drawn.
  *
  * With [canRotate] (the receiver turns ROTATED frames back) a screen turned the other way than the frame is drawn
  * turned 90° and fills it ([FrameFit.layout]); each such frame leaves the encoder with FrameFlags.ROTATED.
@@ -87,6 +91,10 @@ internal class ScreenSource(
     private var swapFailed = false
     private var released = false
     @Volatile private var gate: () -> Boolean = { true }
+    @Volatile private var stillListener: StillListener? = null
+    /** No new picture for [STILL_AFTER_MS]; the listener was told. */
+    private var still = false
+    private val stillCheck = Runnable { onStillCheck() }
     private val catchUp = Runnable { if (pending) drawPaced(force = true) }
     private val gateRetry = Runnable { if (held) submit(redraw = false) }
     private val idleRedraw = Runnable { drawNow() }
@@ -164,6 +172,10 @@ internal class ScreenSource(
 
     override fun setFrameGate(ready: () -> Boolean) {
         gate = ready
+    }
+
+    override fun setStillListener(listener: StillListener?) {
+        stillListener = listener
     }
 
     /**
@@ -265,7 +277,28 @@ internal class ScreenSource(
         frameTsNs = st.timestamp.takeIf { it > 0 } ?: System.nanoTime()
         hasFrame = true
         pending = true
+        if (still) {
+            still = false
+            notifyStill { it.onMotion() } // before this frame reaches the encoder
+        }
+        gl.removeCallbacks(stillCheck)
+        gl.postDelayed(stillCheck, STILL_AFTER_MS)
         drawPaced(force = false)
+    }
+
+    private fun onStillCheck() {
+        if (released || still || window == null || !framesEnabled || !hasFrame) return
+        still = true
+        notifyStill { it.onStill() }
+    }
+
+    private inline fun notifyStill(call: (StillListener) -> Unit) {
+        val l = stillListener ?: return
+        try {
+            call(l)
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "still listener", e)
+        }
     }
 
     /**
@@ -320,6 +353,7 @@ internal class ScreenSource(
         gl.removeCallbacks(catchUp)
         gl.removeCallbacks(gateRetry)
         gl.removeCallbacks(idleRedraw)
+        gl.removeCallbacks(stillCheck)
         held = false
         heldRedraw = false
     }
@@ -358,6 +392,8 @@ internal class ScreenSource(
         const val GL_TIMEOUT_MS = 3_000L
         /** A still screen sends this often: 2 small frames a second instead of the encoder's 10 full repeats. */
         const val IDLE_REDRAW_MS = 500L
+        /** No new picture for this long: the screen stopped (a scroll ended, a slide is up). */
+        const val STILL_AFTER_MS = 300L
         const val GATE_RETRY_MS = 4L
     }
 }

@@ -65,11 +65,11 @@
     <string name="perm_open_settings">Ayarları aç</string>
     <string name="settings_quality">Görüntü kalitesi</string>
     <string name="preset_best">En iyi kalite</string>
-    <string name="preset_best_desc">1080p, 60 fps. 5 GHz Wi-Fi önerilir.</string>
+    <string name="preset_best_desc">Tahtanın çözünürlüğü, 60 fps, en yüksek bit hızı. 5 GHz Wi-Fi önerilir.</string>
     <string name="preset_balanced">Dengeli</string>
-    <string name="preset_balanced_desc">Daha düşük bit hızı, akıcı görüntü.</string>
+    <string name="preset_balanced_desc">Tahtanın çözünürlüğü, 60 fps, daha düşük bit hızı.</string>
     <string name="preset_weak">Zayıf ağ</string>
-    <string name="preset_weak_desc">Kalabalık veya 2,4 GHz ağlar için 720p, 30 fps.</string>
+    <string name="preset_weak_desc">Yazılar net kalır: tahtanın çözünürlüğü, 30 fps, düşük bit hızı. Kalabalık, 2,4 GHz ağ ve telefon hotspot\'u için.</string>
     <string name="settings_advanced">Gelişmiş</string>
     <string name="settings_advanced_desc">Yalnız bu tabletin desteklediği değerler gösterilir. Ekran ve ağ yine de değerleri düşürebilir.</string>
     <string name="settings_resolution">En büyük çözünürlük</string>
@@ -228,8 +228,8 @@
     <string name="action_rename">Adlandır</string>
     <string name="action_torch_on">Feneri aç</string>
     <string name="action_torch_off">Feneri kapat</string>
-    <string name="preset_ultra_low">Çok zayıf ağ / Hotspot</string>
-    <string name="preset_ultra_low_desc">540p, 24 fps. Yoğun veya yavaş mobil hotspot için en akıcı seçenek.</string>
+    <string name="preset_ultra_low">Çok zayıf ağ</string>
+    <string name="preset_ultra_low_desc">720p, 20 fps. Yalnız bağlantı Zayıf ağ ayarını da taşıyamıyorsa.</string>
     <string name="err_client_isolation">Ağ cihazları yalıtıyor olabilir</string>
     <string name="err_client_isolation_body">Aynı ağda görünüyorsunuz ama bağlantı zaman aşımına uğradı. Okul ağı veya hotspot ayarında istemci yalıtımı (AP Isolation) açık olabilir; tahtada CastHop\'un açık olduğundan ve 47800 portunun engellenmediğinden emin olun veya QR/IP ile tekrar deneyin.</string>
     <string name="step_searching">Tahta aranıyor…</string>

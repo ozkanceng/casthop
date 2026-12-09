@@ -61,24 +61,50 @@ class StreamPlannerTest {
     }
 
     @Test
-    fun weakNetworkPresetUses30FpsAndLowBitrate() {
+    fun weakNetworkKeepsTheBoardsResolutionAndDrops30FpsAndBitrate() {
+        // Screen sharing keeps text sharp: a weak link costs frame rate and data, not pixels.
         val plan = StreamPlanner.plan(2560, 1600, Preset.WEAK_NETWORK, board1080, listOf(FakeEncoder()))!!
         assertEquals(30, plan.fps)
-        assertEquals(1280, plan.width)
-        assertEquals(800, plan.height)
+        assertEquals(1728, plan.width)
+        assertEquals(1072, plan.height)
         assertEquals(3_000_000, plan.startBps)
+        assertEquals(5_000_000, plan.maxBps)
         assertEquals(800_000, plan.minBps)
     }
 
     @Test
-    fun ultraLowPresetUses540p24FpsAnd400KbpsFloor() {
+    fun theUpperScreenPresetsShareOneFrameSoAQualityStepKeepsTheEncoder() {
+        val enc = FakeEncoder()
+        val sizes = listOf(Preset.BEST, Preset.BALANCED, Preset.WEAK_NETWORK)
+            .map { StreamPlanner.plan(2560, 1600, it, board1080, listOf(enc))!!.let { p -> p.width to p.height } }
+        assertEquals(listOf(1728 to 1072, 1728 to 1072, 1728 to 1072), sizes)
+    }
+
+    @Test
+    fun anEncoderWithFineAlignmentSendsTheBoardsExactHeight() {
+        val fine = FakeEncoder(widthAlignment = 2, heightAlignment = 2)
+        val plan = StreamPlanner.plan(2560, 1600, Preset.BALANCED, board1080, listOf(fine))!!
+        assertEquals(1728 to 1080, plan.width to plan.height) // 1:1 on a 1080p board, no resampling there
+    }
+
+    @Test
+    fun ultraLowPresetUses720p20FpsAnd400KbpsFloor() {
         val plan = StreamPlanner.plan(1920, 1080, Preset.ULTRA_LOW, board1080, listOf(FakeEncoder()))!!
-        assertEquals(24, plan.fps)
-        assertEquals(960, plan.width)
-        assertEquals(528, plan.height) // 540 aligned down to 16
+        assertEquals(20, plan.fps)
+        assertEquals(1280, plan.width)
+        assertEquals(720, plan.height)
         assertEquals(1_200_000, plan.startBps)
         assertEquals(2_000_000, plan.maxBps)
         assertEquals(400_000, plan.minBps)
+    }
+
+    @Test
+    fun theCameraKeepsThePresetsOwnFrameAndRate() {
+        val enc = FakeEncoder()
+        fun camera(p: Preset) = StreamPlanner.plan(1920, 1080, p, board1080, listOf(enc), content = ContentKind.CAMERA)!!
+        assertEquals(Triple(1600, 896, 60), camera(Preset.BALANCED).let { Triple(it.width, it.height, it.fps) })
+        assertEquals(Triple(1280, 720, 30), camera(Preset.WEAK_NETWORK).let { Triple(it.width, it.height, it.fps) })
+        assertEquals(Triple(960, 528, 24), camera(Preset.ULTRA_LOW).let { Triple(it.width, it.height, it.fps) })
     }
 
     @Test
@@ -185,9 +211,10 @@ class StreamPlannerTest {
         val slow = FakeEncoder(maxPixelsPerSec = 1280L * 800 * 30)
         val base = StreamPlanner.plan(2560, 1600, Preset.WEAK_NETWORK, board1080, listOf(slow))!!
         val best = StreamPlanner.atFixedSize(base, Preset.BEST, board1080, slow)!!
+        assertEquals(1248 to 784, base.width to base.height) // the board's 1728x1080, scaled to what the encoder runs
         assertEquals(base.width, best.width)
         assertEquals(30, best.fps)
-        assertEquals(7_407_407, best.maxBps) // BEST's numbers for 31 % of its pixel rate
+        assertEquals(7_077_777, best.maxBps) // BEST's numbers for 29 % of its pixel rate
     }
 
     @Test

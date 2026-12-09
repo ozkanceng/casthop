@@ -20,20 +20,41 @@ interface VideoEncoderCaps {
     fun isSupported(width: Int, height: Int, fps: Int): Boolean
 }
 
-/** Ön ayarlar (ARCHITECTURE.md §2.1). Cihaz ve alıcı yeteneğiyle kırpılır. */
+/**
+ * What is sent. The screen is mostly text (slides, documents, the board's own handwriting): its resolution is kept and
+ * a weaker network costs frame rate first, as screen sharing does (WebRTC `contentHint = "detail"`,
+ * `maintain-resolution`). The document camera keeps the presets' original size and rate.
+ */
+enum class ContentKind { SCREEN, CAMERA }
+
+/**
+ * Ön ayarlar (ARCHITECTURE.md §2.1). Cihaz ve alıcı yeteneğiyle kırpılır.
+ *
+ * [longSideCap] and [fps] are the camera's frame and the reference the bit rates are given for ([StreamPlanner]
+ * scales them by pixel rate, never up). On the screen path [screenLongSideCap] and [screenFps] apply: the three upper
+ * presets send the board's own resolution (up to [MAX_LONG_SIDE]), so a quality step changes only the bit rate and
+ * frame rate and the encoder keeps running; only [ULTRA_LOW] sends a smaller frame.
+ */
 enum class Preset(
     val longSideCap: Int,
     val fps: Int,
     val startBps: Long,
     val maxBps: Long,
     val minBps: Long,
+    val screenLongSideCap: Int,
+    val screenFps: Int,
 ) {
-    BEST(1920, 60, 16_000_000, 24_000_000, 4_000_000),
-    BALANCED(1600, 60, 8_000_000, 12_000_000, 2_000_000),
-    WEAK_NETWORK(1280, 30, 3_000_000, 5_000_000, 800_000),
-    /** Extreme congestion / noisy mobile hotspot tier: 540p @ 24 fps, floor 400 kbps. */
-    ULTRA_LOW(960, 24, 1_200_000, 2_000_000, 400_000),
+    BEST(1920, 60, 16_000_000, 24_000_000, 4_000_000, screenLongSideCap = 1920, screenFps = 60),
+    BALANCED(1600, 60, 8_000_000, 12_000_000, 2_000_000, screenLongSideCap = 1920, screenFps = 60),
+    /** Crowded or 2.4 GHz Wi-Fi, phone hotspot: the board's resolution at 30 fps, a third of BALANCED's data. */
+    WEAK_NETWORK(1280, 30, 3_000_000, 5_000_000, 800_000, screenLongSideCap = 1920, screenFps = 30),
+    /** Last resort for a link that cannot carry even WEAK_NETWORK's floor: 1280 at 20 fps (camera: 540p @ 24). */
+    ULTRA_LOW(960, 24, 1_200_000, 2_000_000, 400_000, screenLongSideCap = 1280, screenFps = 20),
     ;
+
+    fun longSideCap(content: ContentKind): Int = if (content == ContentKind.SCREEN) screenLongSideCap else longSideCap
+
+    fun fps(content: ContentKind): Int = if (content == ContentKind.SCREEN) screenFps else fps
 
     /** The next preset towards a weaker network; `null` at the end. */
     val lower: Preset? get() = entries.getOrNull(ordinal + 1)
@@ -104,12 +125,13 @@ object StreamPlanner {
         receiver: ReceiverDisplay?,
         encoders: List<VideoEncoderCaps>,
         overrides: StreamOverrides = StreamOverrides(),
+        content: ContentKind = ContentKind.SCREEN,
     ): StreamPlan? {
         require(sourceWidth > 0 && sourceHeight > 0)
         val ordered = encoders.sortedByDescending { it.hardware } // donanım önce, aynı türde sıra korunur
-        val fpsWanted = min(overrides.fps ?: preset.fps, receiver?.refreshHz?.coerceAtLeast(24) ?: 60)
+        val fpsWanted = min(overrides.fps ?: preset.fps(content), receiver?.refreshHz?.coerceAtLeast(24) ?: 60)
         for (enc in ordered) {
-            val longCap = longSideCap(preset, overrides)
+            val longCap = longSideCap(preset, overrides, content)
             val high = largestSupportedSize(sourceWidth, sourceHeight, longCap, receiver, enc, fpsWanted)
             val low = if (fpsWanted > 30) largestSupportedSize(sourceWidth, sourceHeight, longCap, receiver, enc, 30) else null
             // Yüksek kare hızı ancak çözünürlükten fazla ödün vermiyorsa seçilir (metin okunurluğu önce gelir).
@@ -138,8 +160,9 @@ object StreamPlanner {
         receiver: ReceiverDisplay?,
         enc: VideoEncoderCaps,
         overrides: StreamOverrides = StreamOverrides(),
+        content: ContentKind = ContentKind.SCREEN,
     ): StreamPlan? {
-        val fpsWanted = min(overrides.fps ?: preset.fps, receiver?.refreshHz?.coerceAtLeast(24) ?: 60)
+        val fpsWanted = min(overrides.fps ?: preset.fps(content), receiver?.refreshHz?.coerceAtLeast(24) ?: 60)
         val fps = listOf(fpsWanted, 30, 24).distinct().firstOrNull { enc.isSupported(base.width, base.height, it) } ?: return null
         val (startBps, minBps, maxBps) = bitrates(preset, enc, overrides, base.width, base.height, fps)
         return base.copy(fps = fps, startBps = startBps, minBps = minBps, maxBps = maxBps)
@@ -148,8 +171,10 @@ object StreamPlanner {
     /**
      * (start, min, max) for [preset] at [width]×[height]@[fps], within what [enc] accepts.
      *
-     * The preset's numbers are for a board-sized frame at its long side (16:9) and frame rate; anything from
-     * [FULL_RATE_SHARE] of that pixel rate up counts as full (a 16:10 tablet on a 1080p board). A smaller pixel rate
+     * The preset's numbers are for a board-sized frame at its reference long side ([Preset.longSideCap], 16:9) and
+     * frame rate ([Preset.fps]); anything from [FULL_RATE_SHARE] of that pixel rate up counts as full (a 16:10 tablet
+     * on a 1080p board). The screen path's larger frame therefore gets the same data as before, not more. A smaller
+     * pixel rate
      * (a 1280×720 board, a 30 fps step) gets proportionally less, never more: the same picture quality without
      * filling the network. H.265 gets [HEVC_RATE_SHARE] of the H.264 numbers: the same picture with less of a
      * crowded classroom network. The teacher's own maximum ([StreamOverrides.maxBitrateBps]) is kept as given.
@@ -193,8 +218,8 @@ object StreamPlanner {
             }
         }
 
-    private fun longSideCap(preset: Preset, o: StreamOverrides): Int =
-        min(o.longSide ?: preset.longSideCap, Preset.MAX_LONG_SIDE)
+    private fun longSideCap(preset: Preset, o: StreamOverrides, content: ContentKind): Int =
+        min(o.longSide ?: preset.longSideCap(content), Preset.MAX_LONG_SIDE)
 
     private fun largestSupportedSize(
         sw: Int,

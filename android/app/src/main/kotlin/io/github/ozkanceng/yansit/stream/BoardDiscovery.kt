@@ -129,8 +129,12 @@ class BoardDiscovery(context: Context) {
     private val found = LinkedHashMap<String, DiscoveredBoard>()
     private var browseGeneration = 0
 
+    // A resolve another instance started (the home screen's passive scan, stopped as a connection begins) cannot be
+    // cancelled before API 34 and keeps NsdManager busy for up to ~1 s: wait it out instead of dropping the board.
     private val legacyQueue = SerialResolveQueue<Pair<NsdServiceInfo, (DiscoveredBoard?) -> Unit>>(
         scheduleDelay = { delayMs, block -> mainHandler.postDelayed(block, delayMs) },
+        maxRetries = LEGACY_RESOLVE_RETRIES,
+        retryDelayMs = LEGACY_RESOLVE_RETRY_DELAY_MS,
         resolveOne = { (info, done), onResolved, onFailed ->
             @Suppress("DEPRECATION")
             try {
@@ -403,6 +407,8 @@ class BoardDiscovery(context: Context) {
     internal companion object {
         const val API_PICKER = 37
         private const val LIVE_CACHE_TTL_MS = 45_000L
+        private const val LEGACY_RESOLVE_RETRIES = 6
+        private const val LEGACY_RESOLVE_RETRY_DELAY_MS = 250L
 
         private data class CachedEntry(val board: DiscoveredBoard, val seenAtMs: Long)
 

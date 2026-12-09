@@ -41,7 +41,7 @@ class AdaptiveStreamingSimTest {
     )
 
     @Test
-    fun `hotspot congestion with 280ms latency and 10 percent loss steps quality down to 540p24 then recovers`() {
+    fun `hotspot congestion with 280ms latency and 10 percent loss steps quality down to 720p20 then recovers`() {
         var preset = Preset.BEST
         var plan = StreamPlanner.plan(1920, 1080, preset, board, listOf(encoder))!!
         var bitrate = BitrateController(BitrateController.Config(plan.startBps, plan.minBps, plan.maxBps))
@@ -70,9 +70,9 @@ class AdaptiveStreamingSimTest {
             t += 250
         }
 
-        assertEquals(Preset.ULTRA_LOW, preset, "should step all the way down to 540p/24 under sustained congestion")
-        assertEquals(24, plan.fps)
-        assertEquals(960, plan.width)
+        assertEquals(Preset.ULTRA_LOW, preset, "should step all the way down to 720p/20 under sustained congestion")
+        assertEquals(20, plan.fps)
+        assertEquals(1280, plan.width)
         assertTrue(visited.containsAll(listOf(Preset.BEST, Preset.BALANCED, Preset.WEAK_NETWORK, Preset.ULTRA_LOW)))
 
         // Phase 2 (30..80 s): Link clears up — 25 ms delay, 0% drops, 12 ms RTT; quality climbs smoothly.

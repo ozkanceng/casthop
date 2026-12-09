@@ -4,7 +4,9 @@ import io.github.ozkanceng.yansit.protocol.client.ConnectFirstResult
 import io.github.ozkanceng.yansit.protocol.client.PinnedTls
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.Assertions.assertEquals
+import org.junit.jupiter.api.Assertions.assertFalse
 import org.junit.jupiter.api.Assertions.assertNotNull
+import org.junit.jupiter.api.Assertions.assertNull
 import org.junit.jupiter.api.Assertions.assertTrue
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.Test
@@ -26,6 +28,8 @@ import javax.net.ssl.SSLSocket
 @Timeout(20)
 class PinnedTlsConnectFirstTest {
     companion object {
+        /** Non-routable: the attempt times out (or fails at once), never refuses. */
+        private const val UNREACHABLE_HOST = "10.255.255.1"
         private lateinit var tempDir: File
         private lateinit var boardA: TestTlsReceiver
         private lateinit var boardB: TestTlsReceiver
@@ -147,4 +151,33 @@ class PinnedTlsConnectFirstTest {
         assertTrue(result is ConnectFirstResult.Failed)
         assertTrue((result as ConnectFirstResult.Failed).refused)
     }
+
+    @Test
+    fun staleRefusingAddressDoesNotMarkWholeRaceRefused() {
+        // One remembered address refuses (old lease), the other never answers: not a "port closed" board.
+        val closedPort = ServerSocket(0, 1, InetAddress.getLoopbackAddress()).use { it.localPort }
+        val result = PinnedTls.connectFirst(
+            hosts = listOf("127.0.0.1", UNREACHABLE_HOST),
+            port = closedPort,
+            expectedFingerprint = boardA.fingerprint,
+            connectTimeoutMs = 500,
+            handshakeTimeoutMs = 500,
+        )
+        assertTrue(result is ConnectFirstResult.Failed, "expected Failed, got $result")
+        assertFalse((result as ConnectFirstResult.Failed).refused)
+    }
+
+    @Test
+    fun otherBoardOnOneStaleAddressIsNotReportedAsWrongBoard() {
+        val result = PinnedTls.connectFirst(
+            hosts = listOf("127.0.0.1", UNREACHABLE_HOST),
+            port = boardB.port,
+            expectedFingerprint = boardA.fingerprint,
+            connectTimeoutMs = 500,
+            handshakeTimeoutMs = 1500,
+        )
+        assertTrue(result is ConnectFirstResult.Failed, "expected Failed, got $result")
+        assertNull((result as ConnectFirstResult.Failed).fingerprintMismatch)
+    }
+
 }

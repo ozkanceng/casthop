@@ -63,6 +63,8 @@ add_library(yansit_core STATIC
     media/AudioPipeline.h
     media/LatencyPattern.cpp
     media/LatencyPattern.h
+    media/VideoFit.cpp
+    media/VideoFit.h
     media/RotationTimeline.h
     media/VideoPipeline.cpp
     media/VideoPipeline.h
