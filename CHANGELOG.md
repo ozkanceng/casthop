@@ -6,6 +6,9 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [0.4.4] - 2026-12-09
 
+### Eklendi / Added
+- **iPhone ve iPad (App Store 0.4.4):** Uygulama ve yayın uzantısına Apple gizlilik bildirimi (`PrivacyInfo.xcprivacy`: izleme yok, veri toplama yok; `UserDefaults` ve geçen süre ölçümü gerekçeleri) eklendi. Ayarlar'a "Gizlilik politikası" bağlantısı eklendi.
+
 ### Düzeltildi / Fixed
 - **Hatırlanan tahtaya ilk dokunuşta bağlanma (Android):** Telefon hotspot'u her açılışta yeni adres verdiğinde hatırlanan tahtaya ilk dokunuş bazen bağlanmıyor, "Tekrar dene" ise bağlanıyordu. mDNS araması artık ilk denemeyle aynı anda başlar (8 sn); tahta yeni bir adreste bulunursa eski adreslerin zaman aşımı beklenmez. Hızlı tekrar "Tekrar dene" ile aynı taze adresleri kullanır, tek bir eski adresin "port kapalı"/"başka tahta" yanıtı artık diğer adresleri engellemez, Android 10–13'te mDNS çözümleme çakışmasında tahta kaybolmaz.
 

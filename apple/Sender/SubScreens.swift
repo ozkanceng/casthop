@@ -831,6 +831,7 @@ struct ManualIpView: View {
 
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
 
     private func presetRow(_ preset: Preset, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
         Button {
@@ -967,6 +968,14 @@ struct SettingsView: View {
                     }
                 }
             }
+            SectionCard(title: "Privacy", icon: "hand.raised") {
+                Button("Privacy policy") {
+                    openURL(Self.privacyPolicyURL)
+                }
+                .buttonStyle(OutlineButtonStyle())
+            }
         }
     }
+
+    private static let privacyPolicyURL = URL(string: "https://ozkanceng.github.io/casthop/privacy.html")!
 }
