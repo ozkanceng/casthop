@@ -228,7 +228,7 @@
     <string name="action_torch_on">Turn flashlight on</string>
     <string name="action_torch_off">Turn flashlight off</string>
     <string name="preset_ultra_low">Very weak network</string>
-    <string name="preset_ultra_low_desc">720p, 20 fps. Only when the link cannot carry even Weak network.</string>
+    <string name="preset_ultra_low_desc">Text stays sharp: the board\'s resolution, 15 fps. Only when the link cannot carry even Weak network.</string>
     <string name="err_client_isolation">The network may be isolating devices</string>
     <string name="err_client_isolation_body">Both devices appear to be on the same network, but the connection timed out. Client isolation (AP Isolation) may be enabled on the school Wi-Fi or hotspot. Check that CastHop is open on the board and port 47800 is allowed, or retry with QR/IP.</string>
     <string name="step_searching">Searching for board…</string>

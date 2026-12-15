@@ -173,9 +173,9 @@ final class BitrateControllerTests: XCTestCase {
     private let config = BitrateController.Config(initialBps: 16_000_000, minBps: 4_000_000, maxBps: 24_000_000)
     private func make() -> BitrateController { BitrateController(config: config) }
 
-    private func report(_ c2r: UInt32, received: UInt32 = 30, dropped: UInt32 = 0) -> ReceiverReport {
+    private func report(_ c2r: UInt32, received: UInt32 = 30, dropped: UInt32 = 0, least: UInt32? = nil) -> ReceiverReport {
         ReceiverReport(intervalMs: 500, framesReceived: received, framesRendered: received - dropped,
-                       framesDropped: dropped, bytesReceived: 1_000_000, c2rAvgUs: c2r, c2rMinUs: c2r, c2rMaxUs: c2r,
+                       framesDropped: dropped, bytesReceived: 1_000_000, c2rAvgUs: c2r, c2rMinUs: least ?? c2r, c2rMaxUs: c2r,
                        c2dAvgUs: c2r, decodeBacklog: 0, audioLate: 0)
     }
 
@@ -208,15 +208,42 @@ final class BitrateControllerTests: XCTestCase {
         XCTAssertEqual(c.appliedBps, 4_000_000)
     }
 
-    func testRisingReceiverDelayIsCongestion() {
+    func testAStandingQueueIsCongestion() {
         let c = make()
         _ = c.tick(nowMs: 0)
         c.onReceiverReport(nowMs: 0, report: report(20_000))
-        _ = c.tick(nowMs: 250)
-        c.onReceiverReport(nowMs: 500, report: report(24_000))
+        c.onReceiverReport(nowMs: 500, report: report(70_000)) // +50 ms once: may be the radio
         XCTAssertNil(c.tick(nowMs: 500))
-        c.onReceiverReport(nowMs: 1_000, report: report(45_000))
+        c.onReceiverReport(nowMs: 1_000, report: report(90_000)) // and it stays
         XCTAssertEqual(c.tick(nowMs: 1_000), 11_200_000)
+    }
+
+    func testOneReportIsEnoughWhenTheLinkAlmostStops() {
+        let c = make()
+        _ = c.tick(nowMs: 0)
+        c.onReceiverReport(nowMs: 0, report: report(20_000))
+        c.onReceiverReport(nowMs: 500, report: report(160_000))
+        XCTAssertEqual(c.tick(nowMs: 500), 11_200_000)
+    }
+
+    func testLateFramesAreNotCongestionWhileOthersComeThroughOnTime() {
+        // A phone hotspot: the average jumps by 60 ms from report to report, the fastest frame stays fast.
+        let c = make()
+        for t in stride(from: Int64(0), through: 20_000, by: 500) {
+            c.onReceiverReport(nowMs: t, report: report(t % 1_000 == 0 ? 25_000 : 85_000, least: 22_000))
+            _ = c.tick(nowMs: t)
+            XCTAssertGreaterThanOrEqual(c.appliedBps, 16_000_000, "at \(t) ms")
+        }
+    }
+
+    func testAQueueThatShrinksAfterACutIsNotCutAgain() {
+        let c = make()
+        _ = c.tick(nowMs: 0)
+        c.onReceiverReport(nowMs: 0, report: report(20_000))
+        c.onReceiverReport(nowMs: 500, report: report(200_000))
+        XCTAssertEqual(c.tick(nowMs: 500), 11_200_000)
+        c.onReceiverReport(nowMs: 1_000, report: report(150_000))
+        XCTAssertNil(c.tick(nowMs: 1_000))
     }
 
     func testSteadyHighButFlatDelayIsNotCongestion() {
@@ -241,16 +268,17 @@ final class BitrateControllerTests: XCTestCase {
         XCTAssertNil(c.tick(nowMs: 1_000))
     }
 
-    func testDelayTrendStartsAgainWhenThePictureMoves() {
+    func testDelaysBeforeAndAfterAStillScreenAreNotTakenTogether() {
         let c = make()
         _ = c.tick(nowMs: 0)
-        c.onReceiverReport(nowMs: 0, report: report(20_000, received: 1))
-        c.onReceiverReport(nowMs: 500, report: report(60_000))
-        XCTAssertNil(c.tick(nowMs: 500))
-        c.onReceiverReport(nowMs: 1_000, report: report(61_000))
-        XCTAssertNil(c.tick(nowMs: 1_000))
-        c.onReceiverReport(nowMs: 1_500, report: report(90_000))
-        XCTAssertEqual(c.tick(nowMs: 1_500), 11_200_000)
+        c.onReceiverReport(nowMs: 0, report: report(20_000))
+        c.onReceiverReport(nowMs: 500, report: report(70_000))
+        c.onReceiverReport(nowMs: 1_000, report: report(20_000, received: 1))
+        // Moving again: this is the first late report, not the second in a row.
+        c.onReceiverReport(nowMs: 1_500, report: report(70_000))
+        XCTAssertNil(c.tick(nowMs: 1_500))
+        c.onReceiverReport(nowMs: 2_000, report: report(80_000))
+        XCTAssertEqual(c.tick(nowMs: 2_000), 11_200_000)
     }
 
     func testReceiverAndSenderDropsAreCongestion() {
@@ -371,13 +399,17 @@ final class BitrateControllerTests: XCTestCase {
         XCTAssertEqual(c.tick(nowMs: 0), 13_600_000)
     }
 
-    func testRttSpikeTriggersMildBackoffAndRecovers() {
+    func testALastingRttRiseTriggersMildBackoffAndRecovers() {
         let c = make()
         _ = c.tick(nowMs: 0)
         c.onRttSample(nowMs: 0, rttUs: 15_000)
-        c.onRttSample(nowMs: 1_000, rttUs: 140_000)
-        XCTAssertEqual(c.tick(nowMs: 1_000), 13_600_000)
-        var t: Int64 = 1_250
+        c.onRttSample(nowMs: 250, rttUs: 140_000) // one slow PONG is a sleeping radio
+        c.onRttSample(nowMs: 500, rttUs: 20_000)
+        _ = c.tick(nowMs: 500)
+        XCTAssertEqual(c.appliedBps, 16_000_000)
+        for t in [750, 1_000, 1_250] as [Int64] { c.onRttSample(nowMs: t, rttUs: 140_000) }
+        XCTAssertEqual(c.tick(nowMs: 1_250), 13_600_000)
+        var t: Int64 = 1_500
         while t <= 8_000 {
             if t % 1_000 == 0 { c.onRttSample(nowMs: t, rttUs: 16_000) }
             _ = c.tick(nowMs: t)

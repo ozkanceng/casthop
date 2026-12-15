@@ -31,9 +31,9 @@ enum class ContentKind { SCREEN, CAMERA }
  * Ön ayarlar (ARCHITECTURE.md §2.1). Cihaz ve alıcı yeteneğiyle kırpılır.
  *
  * [longSideCap] and [fps] are the camera's frame and the reference the bit rates are given for ([StreamPlanner]
- * scales them by pixel rate, never up). On the screen path [screenLongSideCap] and [screenFps] apply: the three upper
- * presets send the board's own resolution (up to [MAX_LONG_SIDE]), so a quality step changes only the bit rate and
- * frame rate and the encoder keeps running; only [ULTRA_LOW] sends a smaller frame.
+ * scales them by pixel rate, never up). On the screen path [MAX_LONG_SIDE] and [screenFps] apply: every preset sends
+ * the board's own resolution, so a quality step changes only the bit rate and frame rate and the encoder keeps
+ * running. A weak network costs frames, never the sharpness of the text.
  */
 enum class Preset(
     val longSideCap: Int,
@@ -41,18 +41,17 @@ enum class Preset(
     val startBps: Long,
     val maxBps: Long,
     val minBps: Long,
-    val screenLongSideCap: Int,
     val screenFps: Int,
 ) {
-    BEST(1920, 60, 16_000_000, 24_000_000, 4_000_000, screenLongSideCap = 1920, screenFps = 60),
-    BALANCED(1600, 60, 8_000_000, 12_000_000, 2_000_000, screenLongSideCap = 1920, screenFps = 60),
+    BEST(1920, 60, 16_000_000, 24_000_000, 4_000_000, screenFps = 60),
+    BALANCED(1600, 60, 8_000_000, 12_000_000, 2_000_000, screenFps = 60),
     /** Crowded or 2.4 GHz Wi-Fi, phone hotspot: the board's resolution at 30 fps, a third of BALANCED's data. */
-    WEAK_NETWORK(1280, 30, 3_000_000, 5_000_000, 800_000, screenLongSideCap = 1920, screenFps = 30),
-    /** Last resort for a link that cannot carry even WEAK_NETWORK's floor: 1280 at 20 fps (camera: 540p @ 24). */
-    ULTRA_LOW(960, 24, 1_200_000, 2_000_000, 400_000, screenLongSideCap = 1280, screenFps = 20),
+    WEAK_NETWORK(1280, 30, 3_000_000, 5_000_000, 800_000, screenFps = 30),
+    /** Last resort for a link that cannot carry even WEAK_NETWORK's floor: half its frame rate (camera: 540p @ 24). */
+    ULTRA_LOW(960, 24, 1_200_000, 2_000_000, 400_000, screenFps = 15),
     ;
 
-    fun longSideCap(content: ContentKind): Int = if (content == ContentKind.SCREEN) screenLongSideCap else longSideCap
+    fun longSideCap(content: ContentKind): Int = if (content == ContentKind.SCREEN) MAX_LONG_SIDE else longSideCap
 
     fun fps(content: ContentKind): Int = if (content == ContentKind.SCREEN) screenFps else fps
 
@@ -73,9 +72,12 @@ enum class Preset(
         /**
          * The preset a session starts at: the one the network last settled on for this receiver, so a slow link does
          * not freeze again while the governor steps down. Never better than the one the teacher chose.
+         *
+         * The last resort is not carried over: one bad lesson must not start the next one at 15 fps, and on a link
+         * that needs it the governor is back there within seconds.
          */
         fun start(chosen: Preset, remembered: Preset?): Preset =
-            if (remembered != null && remembered > chosen) remembered else chosen
+            maxOf(chosen, minOf(remembered ?: chosen, WEAK_NETWORK))
     }
 }
 
@@ -99,19 +101,24 @@ data class StreamPlan(
     val startBps: Long,
     val minBps: Long,
     val maxBps: Long,
+    /** Made for the lowest preset: the governor leaves it sooner ([QualityGovernor]). */
+    val lastResort: Boolean = false,
 )
 
 /** Kaynak ekran, ön ayar, alıcı ve kodlayıcı yeteneklerinden yayın biçimini seçer. */
 object StreamPlanner {
     private const val MIN_SHORT_SIDE = 360
     private const val SCALE_STEP = 0.9
-    private const val HIGH_FPS_MIN_RATIO = 0.75
+    /** A higher frame rate may cost the camera this much of its size, the screen's text nothing. */
+    private const val CAMERA_HIGH_FPS_MIN_RATIO = 0.75
     private const val USEFUL_LONG_SIDE = 1024
     /** Below this even a still slide turns to mush; the governor's floor never goes lower on a small frame. */
     private const val MIN_BITRATE_FLOOR = 500_000L
     private const val FULL_RATE_SHARE = 0.8
     /** H.265 needs about a third less data than H.264 for the same picture; the presets are H.264 numbers. */
     internal const val HEVC_RATE_SHARE = 0.65
+    /** Long side for an encoder that keeps failing at the board's resolution ([fallback]). */
+    private const val FALLBACK_LONG_SIDE = 1280
 
     /**
      * @param sourceWidth kaynak (yansıtılan ekran) genişliği, piksel — yönelime göre
@@ -130,19 +137,20 @@ object StreamPlanner {
         require(sourceWidth > 0 && sourceHeight > 0)
         val ordered = encoders.sortedByDescending { it.hardware } // donanım önce, aynı türde sıra korunur
         val fpsWanted = min(overrides.fps ?: preset.fps(content), receiver?.refreshHz?.coerceAtLeast(24) ?: 60)
+        val minRatio = if (content == ContentKind.SCREEN) 1.0 else CAMERA_HIGH_FPS_MIN_RATIO
         for (enc in ordered) {
             val longCap = longSideCap(preset, overrides, content)
             val high = largestSupportedSize(sourceWidth, sourceHeight, longCap, receiver, enc, fpsWanted)
             val low = if (fpsWanted > 30) largestSupportedSize(sourceWidth, sourceHeight, longCap, receiver, enc, 30) else null
             // Yüksek kare hızı ancak çözünürlükten fazla ödün vermiyorsa seçilir (metin okunurluğu önce gelir).
             val (size, fps) = when {
-                high != null && (low == null || max(high.first, high.second) >= HIGH_FPS_MIN_RATIO * max(low.first, low.second)) ->
+                high != null && (low == null || max(high.first, high.second) >= minRatio * max(low.first, low.second)) ->
                     high to fpsWanted
                 low != null -> low to 30
                 else -> continue
             }
             val (startBps, minBps, maxBps) = bitrates(preset, enc, overrides, size.first, size.second, fps)
-            return StreamPlan(enc.name, enc.codec, enc.hardware, size.first, size.second, fps, startBps, minBps, maxBps)
+            return StreamPlan(enc.name, enc.codec, enc.hardware, size.first, size.second, fps, startBps, minBps, maxBps, preset.lower == null)
         }
         return null
     }
@@ -165,7 +173,37 @@ object StreamPlanner {
         val fpsWanted = min(overrides.fps ?: preset.fps(content), receiver?.refreshHz?.coerceAtLeast(24) ?: 60)
         val fps = listOf(fpsWanted, 30, 24).distinct().firstOrNull { enc.isSupported(base.width, base.height, it) } ?: return null
         val (startBps, minBps, maxBps) = bitrates(preset, enc, overrides, base.width, base.height, fps)
-        return base.copy(fps = fps, startBps = startBps, minBps = minBps, maxBps = maxBps)
+        return base.copy(fps = fps, startBps = startBps, minBps = minBps, maxBps = maxBps, lastResort = preset.lower == null)
+    }
+
+    /**
+     * What to try next when [current]'s encoder keeps failing, which has nothing to do with the network: the same
+     * picture from a hardware H.264 encoder, then a smaller frame, then the software encoder (smaller too, it cannot
+     * keep up with the board's resolution).
+     *
+     * @param encoders everything the board can decode, hardware and software
+     * @return the preset and plan to continue with, `null` when there is nothing left
+     */
+    fun fallback(
+        sourceWidth: Int,
+        sourceHeight: Int,
+        current: StreamPlan,
+        preset: Preset,
+        receiver: ReceiverDisplay?,
+        encoders: List<VideoEncoderCaps>,
+        overrides: StreamOverrides = StreamOverrides(),
+    ): Pair<Preset, StreamPlan>? {
+        if (!current.hardware) return null
+        val (hardware, software) = encoders.filter { it.codec == Codec.H264 }.partition { it.hardware }
+        fun with(p: Preset, encoder: List<VideoEncoderCaps>, o: StreamOverrides) =
+            plan(sourceWidth, sourceHeight, p, receiver, encoder, o)?.let { p to it }
+
+        if (current.codec != Codec.H264) with(preset, hardware, overrides)?.let { return it }
+        val smaller = overrides.copy(longSide = min(overrides.longSide ?: FALLBACK_LONG_SIDE, FALLBACK_LONG_SIDE))
+        with(maxOf(preset, Preset.WEAK_NETWORK), hardware, smaller)
+            ?.takeIf { (_, plan) -> max(plan.width, plan.height) < max(current.width, current.height) }
+            ?.let { return it }
+        return with(Preset.ULTRA_LOW, software, smaller)
     }
 
     /**

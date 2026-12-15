@@ -1,5 +1,7 @@
 import CastHopProtocol
 @testable import CastHopSender
+import CastHopTransport
+import CoreVideo
 import XCTest
 
 final class SendQueueTests: XCTestCase {
@@ -212,6 +214,13 @@ final class QualityGovernorTests: XCTestCase {
         XCTAssertEqual(r?.1, start + 60_000)
     }
 
+    func testTheLastResortIsLeftAfterTenSecondsNearTheCeiling() {
+        let g = QualityGovernor()
+        XCTAssertNil(g.tick(nowMs: 0, bitrateBps: hi, minBps: lo, maxBps: hi, lastResort: true))
+        XCTAssertNil(g.tick(nowMs: 9_750, bitrateBps: hi, minBps: lo, maxBps: hi, lastResort: true))
+        XCTAssertEqual(g.tick(nowMs: 10_000, bitrateBps: hi, minBps: lo, maxBps: hi, lastResort: true), .up)
+    }
+
     func testARejectedStepWaitsAFullPeriod() {
         let g = QualityGovernor()
         _ = run(g, lo, from: 0, forMs: 3_000)
@@ -232,6 +241,7 @@ final class StreamPlannerTests: XCTestCase {
     /// A typical hardware encoder: 16 pixel alignment and a pixel rate limit.
     private struct FakeEncoder: VideoEncoderCaps {
         var name = "fake.avc.encoder"
+        var codec = Codec.h264
         var hardware = true
         var maxW = 1920
         var maxH = 1088
@@ -239,7 +249,6 @@ final class StreamPlannerTests: XCTestCase {
         var widthAlignment = 16
         var heightAlignment = 16
         var bitrateRange: ClosedRange<Int64> = 64_000...40_000_000
-        var codec: UInt8 { Codec.h264 }
 
         func isSupported(width: Int, height: Int, fps: Int) -> Bool {
             let landscape = width <= maxW && height <= maxH
@@ -252,9 +261,9 @@ final class StreamPlannerTests: XCTestCase {
     private let board = ReceiverDisplay(width: 1920, height: 1080, refreshHz: 60)
 
     private func plan(_ w: Int, _ h: Int, _ preset: Preset, _ receiver: ReceiverDisplay? = nil, _ enc: [VideoEncoderCaps]? = nil,
-                      _ o: StreamOverrides = StreamOverrides()) -> StreamPlan? {
+                      _ o: StreamOverrides = StreamOverrides(), content: ContentKind = .screen) -> StreamPlan? {
         StreamPlanner.plan(sourceWidth: w, sourceHeight: h, preset: preset, receiver: receiver ?? board,
-                           encoders: enc ?? [FakeEncoder()], overrides: o)
+                           encoders: enc ?? [FakeEncoder()], overrides: o, content: content)
     }
 
     func testBestPresetScales16by10TabletToFit1080pBoard() throws {
@@ -280,11 +289,11 @@ final class StreamPlannerTests: XCTestCase {
         XCTAssertEqual(p.height, 800)
     }
 
-    func testWeakNetworkPresetUses30FpsAndLowBitrate() throws {
+    func testWeakNetworkKeepsTheBoardsResolutionAndDropsFpsAndBitrate() throws {
         let p = try XCTUnwrap(plan(2560, 1600, .weakNetwork))
         XCTAssertEqual(p.fps, 30)
-        XCTAssertEqual(p.width, 1280)
-        XCTAssertEqual(p.height, 800)
+        XCTAssertEqual(p.width, 1728)
+        XCTAssertEqual(p.height, 1072)
         XCTAssertEqual(p.startBps, 3_000_000)
         XCTAssertEqual(p.minBps, 800_000)
     }
@@ -297,7 +306,11 @@ final class StreamPlannerTests: XCTestCase {
     func testHighFpsOnlyWhenResolutionStaysCloseToFull() throws {
         var enc45 = FakeEncoder()
         enc45.maxPixelsPerSec = 1920 * 1088 * 45
-        let p = try XCTUnwrap(plan(2560, 1600, .best, nil, [enc45]))
+        // On the screen the text stays at full size, at 30 fps; the camera may give up a little size for 60.
+        let screen = try XCTUnwrap(plan(2560, 1600, .best, nil, [enc45]))
+        XCTAssertEqual(screen.width, 1728)
+        XCTAssertEqual(screen.fps, 30)
+        let p = try XCTUnwrap(plan(2560, 1600, .best, nil, [enc45], content: .camera))
         XCTAssertEqual(p.fps, 60)
         XCTAssertEqual(p.width, 1552)
         XCTAssertLessThanOrEqual(p.width * p.height * 60, enc45.maxPixelsPerSec)
@@ -375,12 +388,46 @@ final class StreamPlannerTests: XCTestCase {
         XCTAssertNil(Preset.best.higher)
     }
 
-    func testUltraLowPresetUses540p24And400kFloor() throws {
+    func testUltraLowKeepsTheBoardsResolutionAt15FpsAndA400kFloor() throws {
         let p = try XCTUnwrap(plan(1920, 1080, .ultraLow))
-        XCTAssertEqual(p.fps, 24)
-        XCTAssertEqual(p.width, 960)
+        XCTAssertEqual(p.fps, 15)
+        XCTAssertEqual(p.width, 1920)
         XCTAssertEqual(p.startBps, 1_200_000)
         XCTAssertEqual(p.minBps, 400_000)
+        XCTAssertTrue(p.lastResort)
+    }
+
+    func testTheCameraKeepsThePresetsOwnFrameAndRate() throws {
+        let weak = try XCTUnwrap(plan(1920, 1080, .weakNetwork, content: .camera))
+        XCTAssertEqual([weak.width, weak.fps], [1280, 30])
+        let ultra = try XCTUnwrap(plan(1920, 1080, .ultraLow, content: .camera))
+        XCTAssertEqual([ultra.width, ultra.fps], [960, 24])
+    }
+
+    func testAQualityStepNeverChangesTheScreensSize() throws {
+        let base = try XCTUnwrap(plan(2560, 1600, .best))
+        for preset in Preset.allCases {
+            let p = try XCTUnwrap(StreamPlanner.atFixedSize(base, preset: preset, receiver: board, encoder: FakeEncoder()))
+            XCTAssertEqual([p.width, p.height, p.fps], [1728, 1072, preset.screenFps])
+            XCTAssertEqual([p.startBps, p.minBps, p.maxBps], [preset.startBps, preset.minBps, preset.maxBps])
+            XCTAssertEqual(p.lastResort, preset == .ultraLow)
+        }
+    }
+
+    func testAFailingEncoderFallsBackToH264ThenASmallerFrame() throws {
+        let all = [FakeEncoder(name: "hevc", codec: Codec.h265), FakeEncoder()]
+        let first = try XCTUnwrap(plan(2560, 1600, .best, nil, all))
+        XCTAssertEqual(first.encoderName, "hevc")
+        func next(_ plan: StreamPlan, _ preset: Preset) -> (preset: Preset, plan: StreamPlan)? {
+            StreamPlanner.fallback(sourceWidth: 2560, sourceHeight: 1600, current: plan, preset: preset, receiver: board, encoders: all)
+        }
+        let second = try XCTUnwrap(next(first, .best))
+        XCTAssertEqual(second.plan.codec, Codec.h264)
+        XCTAssertEqual(second.plan.width, 1728)
+        let third = try XCTUnwrap(next(second.plan, second.preset))
+        XCTAssertEqual(third.preset, .weakNetwork)
+        XCTAssertEqual(third.plan.width, 1280)
+        XCTAssertNil(next(third.plan, third.preset))
     }
 
     func testCaptureGateHoldsDuringDrainWithoutFalseCongestion() {
@@ -393,5 +440,99 @@ final class StreamPlannerTests: XCTestCase {
         XCTAssertFalse(gate.ready(nowUs: 220_000, depth: 2, oldestAgeUs: 20_000, sending: true))
         XCTAssertFalse(gate.ready(nowUs: 280_000, depth: 2, oldestAgeUs: 80_000, sending: true))
         XCTAssertEqual(congestion, 1)
+    }
+}
+
+final class StillRefreshTests: XCTestCase {
+    private let plan = StreamPlan(encoderName: "e", codec: Codec.h265, hardware: true, width: 1728, height: 1080, fps: 30,
+                                  startBps: 3_000_000, minBps: 800_000, maxBps: 5_000_000)
+    private let sec: UInt64 = 1_000_000
+
+    func testAStillScreenGetsTwiceTheRateWithinThePlansLimits() {
+        for (applied, boosted) in [(2_000_000, 4_000_000), (3_000_000, 5_000_000), (800_000, 3_000_000), (4_800_000, 4_800_000)] as [(Int64, Int64)] {
+            let r = StillRefresh()
+            r.onStill()
+            XCTAssertEqual(r.poll(nowUs: 10 * sec, appliedBps: applied, plan: plan, healthy: true), boosted)
+            XCTAssertEqual(r.onMotion(nowUs: 11 * sec), boosted != applied)
+        }
+    }
+
+    func testABusyNetworkDelaysTheRefreshButNeverCancelsIt() {
+        let r = StillRefresh()
+        r.onStill()
+        XCTAssertNil(r.poll(nowUs: 10 * sec, appliedBps: 2_000_000, plan: plan, healthy: false))
+        XCTAssertEqual(r.poll(nowUs: 10 * sec + 500_000, appliedBps: 2_000_000, plan: plan, healthy: true), 4_000_000)
+        XCTAssertNil(r.poll(nowUs: 12 * sec, appliedBps: 2_000_000, plan: plan, healthy: true)) // once
+    }
+
+    func testARefreshTheLinkCannotCarryGoesBackToTheNetworksRate() {
+        let r = StillRefresh()
+        r.onStill()
+        _ = r.poll(nowUs: 10 * sec, appliedBps: 2_000_000, plan: plan, healthy: true)
+        XCTAssertTrue(r.onOverload())
+        XCTAssertFalse(r.onOverload())
+        XCTAssertTrue(r.active && r.overloaded)
+        XCTAssertFalse(r.onMotion(nowUs: 12 * sec)) // the rate is already back
+        XCTAssertFalse(r.overloaded)
+    }
+
+    func testAPauseEndsTheRefreshAndItStartsAgainOnTheSameScreen() {
+        let r = StillRefresh()
+        r.onStill()
+        _ = r.poll(nowUs: 10 * sec, appliedBps: 2_000_000, plan: plan, healthy: true)
+        XCTAssertTrue(r.interrupt(nowUs: 11 * sec))
+        XCTAssertEqual(r.poll(nowUs: 14 * sec, appliedBps: 2_000_000, plan: plan, healthy: true), 4_000_000)
+    }
+
+    func testCongestionIsIgnoredDuringTheRefreshAndBrieflyAfter() {
+        let r = StillRefresh()
+        XCTAssertFalse(r.ignoresCongestion(nowUs: sec))
+        r.onStill()
+        _ = r.poll(nowUs: 10 * sec, appliedBps: 2_000_000, plan: plan, healthy: true)
+        XCTAssertTrue(r.ignoresCongestion(nowUs: 10 * sec))
+        _ = r.onMotion(nowUs: 11 * sec)
+        XCTAssertTrue(r.ignoresCongestion(nowUs: 11 * sec + 400_000))
+        XCTAssertFalse(r.ignoresCongestion(nowUs: 11 * sec + 600_000))
+        XCTAssertNil(r.poll(nowUs: 12 * sec, appliedBps: 2_000_000, plan: plan, healthy: true)) // moving
+    }
+}
+
+/// The real encoder: what a still screen does to the picture that is already on the board.
+final class StillEncoderTests: XCTestCase {
+    private func image(_ shade: UInt8) throws -> CVPixelBuffer {
+        var out: CVPixelBuffer?
+        CVPixelBufferCreate(nil, 640, 368, kCVPixelFormatType_32BGRA,
+                            [kCVPixelBufferIOSurfacePropertiesKey: [:] as [String: Any]] as CFDictionary, &out)
+        let b = try XCTUnwrap(out)
+        CVPixelBufferLockBaseAddress(b, [])
+        memset(CVPixelBufferGetBaseAddress(b), Int32(shade), CVPixelBufferGetDataSize(b))
+        CVPixelBufferUnlockBaseAddress(b, [])
+        return b
+    }
+
+    func testAStillPictureIsRepeatedOnlyWhenAskedAndOnlyUntilItMoves() throws {
+        let encoder = VideoToolboxEncoder()
+        let still = expectation(description: "still")
+        let motion = expectation(description: "motion")
+        encoder.setStillListener(StillListener(onStill: { still.fulfill() }, onMotion: { motion.fulfill() }))
+        let plan = StreamPlan(encoderName: "e", codec: Codec.h264, hardware: true, width: 640, height: 368, fps: 30,
+                              startBps: 1_000_000, minBps: 500_000, maxBps: 2_000_000)
+        try encoder.start(plan: plan, sink: { _ in }, onError: { XCTFail("\($0)") })
+        defer { encoder.stop() }
+        encoder.encode(try image(40), ptsUs: MonotonicClock.nowUs())
+        wait(for: [still], timeout: 2)
+        let before = encoder.submitted
+        Thread.sleep(forTimeInterval: 0.3)
+        XCTAssertEqual(encoder.submitted, before, "nothing goes out on its own")
+
+        encoder.refine(durationMs: 1_000)
+        Thread.sleep(forTimeInterval: 0.6)
+        XCTAssertGreaterThanOrEqual(encoder.submitted, before + 4)
+
+        encoder.encode(try image(80), ptsUs: MonotonicClock.nowUs())
+        wait(for: [motion], timeout: 1)
+        let moved = encoder.submitted
+        Thread.sleep(forTimeInterval: 0.2)
+        XCTAssertEqual(encoder.submitted, moved, "the repeats ended with the motion")
     }
 }

@@ -282,6 +282,8 @@ fun PinScreen(
 ) {
     var pin by rememberSaveable(board.fingerprintPrefix.toHex()) { mutableStateOf("") }
     var errorSignal by remember { mutableIntStateOf(0) }
+    // Outlives the code field, which leaves the screen while connecting: one failed try must not start the next.
+    val autoSubmitted = remember { mutableStateOf<String?>(null) }
     val focus = remember { FocusRequester() }
     val displayTitle = remembered?.displayName ?: board.name
     val subtitle = BoardIdentity.subtitle(board.hosts, board.fingerprintPrefix, board.name, remembered?.nickname)
@@ -360,6 +362,7 @@ fun PinScreen(
                         enabled = true,
                         errorSignal = errorSignal,
                         focusRequester = focus,
+                        autoSubmitted = autoSubmitted,
                     )
 
                     Row(
@@ -438,6 +441,8 @@ fun ManualIpScreen(
     var showPort by rememberSaveable { mutableStateOf(false) }
     var pin by rememberSaveable { mutableStateOf("") }
     var errorSignal by remember { mutableIntStateOf(0) }
+    // Outlives the code field, which leaves the screen while connecting: one failed try must not start the next.
+    val autoSubmitted = remember { mutableStateOf<String?>(null) }
     val otpFocus = remember { FocusRequester() }
 
     val cleanHost = host.trim()
@@ -588,6 +593,7 @@ fun ManualIpScreen(
                         enabled = canEnterCode,
                         errorSignal = errorSignal,
                         focusRequester = otpFocus,
+                        autoSubmitted = autoSubmitted,
                     )
 
                     if (ended?.error != null) {

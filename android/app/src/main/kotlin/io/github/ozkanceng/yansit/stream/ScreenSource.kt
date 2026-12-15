@@ -28,8 +28,8 @@ private const val TAG = "YansitScreen"
  * GL also paces frames to the plan's rate; the encoder does not drop any itself. It holds a picture while the
  * network cannot take one ([setFrameGate]) and repeats the last one on a still screen ([IDLE_REDRAW_MS]).
  * The VirtualDisplay only delivers a frame when something on the screen changed, so [STILL_AFTER_MS] without one
- * means the screen stopped: the still listener hears it (a sharper refresh keyframe, StillRefresh) and hears again
- * before the next change is drawn.
+ * means the screen stopped: the still listener hears it and hears again before the next change is drawn. In between
+ * it can ask for repeats ten times a second, from which the encoder makes the text sharp ([refine], StillRefresh).
  *
  * With [canRotate] (the receiver turns ROTATED frames back) a screen turned the other way than the frame is drawn
  * turned 90° and fills it ([FrameFit.layout]); each such frame leaves the encoder with FrameFlags.ROTATED.
@@ -94,6 +94,8 @@ internal class ScreenSource(
     @Volatile private var stillListener: StillListener? = null
     /** No new picture for [STILL_AFTER_MS]; the listener was told. */
     private var still = false
+    /** Until then the still picture is redrawn every [REFINE_REDRAW_MS]. */
+    private var refineUntilNs = 0L
     private val stillCheck = Runnable { onStillCheck() }
     private val catchUp = Runnable { if (pending) drawPaced(force = true) }
     private val gateRetry = Runnable { if (held) submit(redraw = false) }
@@ -191,6 +193,14 @@ internal class ScreenSource(
 
     override fun setBitrate(bps: Long) = encoder.setBitrate(bps)
 
+    override fun refine(durationMs: Long) {
+        gl.post {
+            if (released || !still) return@post // it moves again already
+            refineUntilNs = System.nanoTime() + durationMs * 1_000_000
+            drawNow()
+        }
+    }
+
     override fun stop() = onGl { stopOnGl() }
 
     /** Call before releasing the display. */
@@ -279,6 +289,7 @@ internal class ScreenSource(
         pending = true
         if (still) {
             still = false
+            refineUntilNs = 0
             notifyStill { it.onMotion() } // before this frame reaches the encoder
         }
         gl.removeCallbacks(stillCheck)
@@ -376,7 +387,7 @@ internal class ScreenSource(
         lastDrawNs = System.nanoTime()
         // Without new frames the board still gets one now and then: it stays live and keeps measuring latency.
         gl.removeCallbacks(idleRedraw)
-        gl.postDelayed(idleRedraw, IDLE_REDRAW_MS)
+        gl.postDelayed(idleRedraw, if (lastDrawNs < refineUntilNs) REFINE_REDRAW_MS else IDLE_REDRAW_MS)
     }
 
     private fun <T> onGl(block: () -> T): T {
@@ -392,6 +403,8 @@ internal class ScreenSource(
         const val GL_TIMEOUT_MS = 3_000L
         /** A still screen sends this often: 2 small frames a second instead of the encoder's 10 full repeats. */
         const val IDLE_REDRAW_MS = 500L
+        /** While the text is being made sharp. */
+        const val REFINE_REDRAW_MS = 100L
         /** No new picture for this long: the screen stopped (a scroll ended, a slide is up). */
         const val STILL_AFTER_MS = 300L
         const val GATE_RETRY_MS = 4L

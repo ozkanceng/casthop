@@ -102,6 +102,8 @@ public final class QualityGovernor: @unchecked Sendable {
     public struct Config: Sendable {
         public var downAfterMs: Int64 = 3_000
         public var upAfterMs: Int64 = 60_000
+        /// Leaving the last resort waits this share of it: the next preset starts where this one ends.
+        public var lastResortUpShare = 1.0 / 6
         public var maxUpAfterMs: Int64 = 480_000
         /// A fall this soon after a rise means the rise failed, so the next one waits twice as long.
         public var relapseWindowMs: Int64 = 30_000
@@ -129,18 +131,20 @@ public final class QualityGovernor: @unchecked Sendable {
         upAfterMs = config.upAfterMs
     }
 
-    /// A step to try. The caller must answer with `onSwitched` or `onRejected`.
-    public func tick(nowMs: Int64, bitrateBps: Int64, minBps: Int64, maxBps: Int64) -> QualityStep? {
+    /// A step to try. The caller must answer with `onSwitched` or `onRejected`. `lastResort`: at the lowest preset.
+    public func tick(nowMs: Int64, bitrateBps: Int64, minBps: Int64, maxBps: Int64,
+                     lastResort: Bool = false) -> QualityStep? {
         lock.lock()
         defer { lock.unlock() }
         if busy { return nil }
         atFloorSinceMs = Double(bitrateBps) <= Double(minBps) * config.floorMargin ? atFloorSinceMs ?? nowMs : nil
         nearCeilingSinceMs = Double(bitrateBps) >= Double(maxBps) * config.ceilingRatio ? nearCeilingSinceMs ?? nowMs : nil
+        let riseAfterMs = lastResort ? Int64(Double(upAfterMs) * config.lastResortUpShare) : upAfterMs
         let sinceSwitchMs = lastSwitchMs.map { nowMs - $0 } ?? .max
         let step: QualityStep
         if sinceSwitchMs >= config.minGapDownMs, let since = atFloorSinceMs, nowMs - since >= config.downAfterMs {
             step = .down
-        } else if sinceSwitchMs >= config.minGapMs, let since = nearCeilingSinceMs, nowMs - since >= upAfterMs {
+        } else if sinceSwitchMs >= config.minGapMs, let since = nearCeilingSinceMs, nowMs - since >= riseAfterMs {
             step = .up
         } else {
             return nil

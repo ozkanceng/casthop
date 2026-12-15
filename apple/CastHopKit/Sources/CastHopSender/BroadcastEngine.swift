@@ -27,6 +27,7 @@ public final class BroadcastEngine: @unchecked Sendable {
     private let store: SharedStore
     private let device: Device
     private let sendsAudio: Bool
+    private let content: ContentKind
     private let settings: SenderSettings
     private let encoder = VideoToolboxEncoder()
     private let pipeline: ScreenPipeline
@@ -54,10 +55,11 @@ public final class BroadcastEngine: @unchecked Sendable {
     private var sawInitialPath = false
 
     /// `sendsAudio` is false for a source with no sound of its own.
-    public init(store: SharedStore, device: Device, sendsAudio: Bool = true) {
+    public init(store: SharedStore, device: Device, sendsAudio: Bool = true, content: ContentKind = .screen) {
         self.store = store
         self.device = device
         self.sendsAudio = sendsAudio
+        self.content = content
         settings = store.settings
         preset = settings.preset
         pipeline = ScreenPipeline(encoder: encoder)
@@ -131,13 +133,13 @@ public final class BroadcastEngine: @unchecked Sendable {
         mirror.onAudioIssue = { [weak self] _ in
             self?.queue.async { self?.publish { $0.audio = .failed } }
         }
-        mirror.fallbackPlan = { [weak self] current in self?.queue.sync { self?.step(.down, avoiding: current) } }
+        mirror.fallbackPlan = { [weak self] current in self?.queue.sync { self?.fallback(current) } }
         mirror.qualityStep = { [weak self] step in
             guard let self else { return false }
             return self.queue.sync {
                 // Advanced settings are the teacher's own choice.
-                guard self.settings.overrides == StreamOverrides(), let next = self.step(step, avoiding: self.plan) else { return false }
-                self.mirror?.reconfigure(next)
+                guard self.settings.overrides == StreamOverrides(), let next = self.step(step) else { return false }
+                self.mirror?.retune(next)
                 if let fingerprint = self.fingerprint {
                     self.store.savePreset(self.preset == self.settings.preset ? nil : self.preset, fingerprint: fingerprint)
                 }
@@ -177,21 +179,50 @@ public final class BroadcastEngine: @unchecked Sendable {
 
     private func makePlan(_ width: Int, _ height: Int, _ preset: Preset) -> StreamPlan? {
         guard let w = mirror?.welcome else { return nil }
-        let display = ReceiverDisplay(width: Int(w.displayWidth), height: Int(w.displayHeight), refreshHz: Int(w.displayRefresh))
-        return StreamPlanner.plan(sourceWidth: width, sourceHeight: height, preset: preset, receiver: display,
-                                  encoders: encoders(for: w), overrides: settings.overrides)
+        return StreamPlanner.plan(sourceWidth: width, sourceHeight: height, preset: preset, receiver: display(w),
+                                  encoders: encoders(for: w), overrides: settings.overrides, content: content)
     }
 
-    /// Moves one preset, never above the one the teacher chose.
-    private func step(_ step: QualityStep, avoiding current: StreamPlan?) -> StreamPlan? {
-        guard let size = pipeline.currentSourceSize,
+    private func display(_ w: Welcome) -> ReceiverDisplay {
+        ReceiverDisplay(width: Int(w.displayWidth), height: Int(w.displayHeight), refreshHz: Int(w.displayRefresh))
+    }
+
+    /// Moves one preset, never above the one the teacher chose. The screen keeps its size and encoder: a weak network
+    /// costs frames, not sharp text.
+    private func step(_ step: QualityStep) -> StreamPlan? {
+        guard let current = plan, let w = mirror?.welcome,
               let next = step == .down ? preset.lower : preset.higher,
-              step == .down || next.index >= settings.preset.index,
-              let lower = makePlan(size.0, size.1, next), lower != current else { return nil }
+              step == .down || next.index >= settings.preset.index else { return nil }
+        let target: StreamPlan?
+        if content == .screen {
+            guard let encoder = encoders(for: w).first(where: { $0.name == current.encoderName }) else { return nil }
+            target = StreamPlanner.atFixedSize(current, preset: next, receiver: display(w), encoder: encoder,
+                                               overrides: settings.overrides)
+        } else {
+            target = pipeline.currentSourceSize.flatMap { makePlan($0.0, $0.1, next) }
+        }
+        guard let target, target != current else { return nil }
         preset = next
-        plan = lower
-        pipeline.applied(width: lower.width, height: lower.height)
-        return lower
+        use(target)
+        return target
+    }
+
+    /// The encoder keeps failing: another codec or a smaller frame.
+    private func fallback(_ current: StreamPlan) -> StreamPlan? {
+        guard let size = pipeline.currentSourceSize, let w = mirror?.welcome,
+              let next = StreamPlanner.fallback(sourceWidth: size.0, sourceHeight: size.1, current: current, preset: preset,
+                                                receiver: display(w), encoders: encoders(for: w),
+                                                overrides: settings.overrides, content: content) else { return nil }
+        preset = next.preset
+        use(next.plan)
+        return next.plan
+    }
+
+    private func use(_ next: StreamPlan) {
+        if plan?.width != next.width || plan?.height != next.height {
+            pipeline.applied(width: next.width, height: next.height)
+        }
+        plan = next
     }
 
     private func startVideoIfReady() {

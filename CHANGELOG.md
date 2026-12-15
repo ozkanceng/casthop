@@ -4,6 +4,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
+### Düzeltildi / Fixed
+- **Telefon hotspot'unda yazılar net kalır (Android, iPhone ve iPad):**
+  - **Sahte tıkanıklık:** Hotspot'ta tablet ve tahta aynı telefona bağlıyken radyonun kısa beklemeleri ağ tıkanıklığı sanılıyor, hat boşken bile bit hızı en alta, kalite Çok zayıf ağa iniyordu. Tıkanıklık artık yalnız yolda gerçekten biriken kuyruktan anlaşılır (bir raporun en hızlı karesi de gecikiyorsa).
+  - **Çözünürlük ağ yüzünden düşmez:** Çok zayıf ağ da tahtanın kendi çözünürlüğünü gönderir; yazıyı küçültmek yerine kare hızı 15'e iner (önce 1280 uzun kenar / 20 fps, iOS'ta 960 / 24). Hat düzelince 10 sn'de geri çıkar ve bu ayar sonraki oturumda hatırlanmaz.
+  - **Duran ekran her seferinde netleşir:** Ekran durunca aynı resim birkaç saniye boyunca saniyede 10 kez yeniden kodlanıp kalan bulanıklık giderilir. Önceki tek anahtar kare yazıyı bir an daha da bulandırıyor, ağ meşgulse ya da 3 sn içinde yeniden durulduysa hiç gönderilmiyordu. iPhone ve iPad'de bu yenileme hiç yoktu.
+  - **Kaydırma takılmadan başlar (Android):** Netleşen ekrandan sonraki ilk kareler 10 kata kadar küçüldü; zayıf hatta tahta kaydırmanın başında saniyelerce geride kalmıyor. Ekran yansıtmada 10 sn'de bir gönderilen anahtar kare kaldırıldı.
+  - Ön ayar açıklamaları güncellendi; iOS'ta "Çok zayıf ağ" adından "Hotspot" kaldırıldı. Kamera modu değişmedi.
+- **Kodla ve IP ile bağlanma (Android):** Tahtaya ulaşılamadığında uygulama aynı kodu hiç durmadan yeniden gönderiyordu; artık bir kez dener ve hatayı gösterir.
+- **Pardus alıcı, atılan kare sayısı:** Çizim yolu yetişemediğinde (ör. oturum başında GL kurulurken) çizim kuyruğunun attığı ve oturum biterken boru hattında kalan kareler artık oturumun "atılan kare" toplamına (ekrandaki istatistik, `--stats-file`) ekleniyor; önce hiç sayılmıyordu. Göndericiye giden RECEIVER_REPORT değişmedi: yavaş ekran yolu göndericinin bit hızını düşürmez. Uçtan uca testin arayüz senaryosu bu yüzden ara sıra kalıyordu.
+
 ## [0.4.4] - 2026-12-09
 
 ### Eklendi / Added

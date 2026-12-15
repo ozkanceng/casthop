@@ -8,11 +8,31 @@ public protocol VideoSource: AnyObject {
     func requestKeyframe()
     func setBitrate(_ bps: Int64)
     func setFrameGate(_ ready: @escaping () -> Bool)
+    /// Fewer or more frames per second without restarting.
+    func setFrameRate(_ fps: Int)
+    /// Who hears when the picture stops changing and when it moves again (`StillRefresh`).
+    func setStillListener(_ listener: StillListener?)
+    /// Sends a still picture about ten times a second for `durationMs` so the encoder can correct it, or until it changes.
+    func refine(durationMs: Int)
     func stop()
 }
 
 public extension VideoSource {
     func setFrameGate(_ ready: @escaping () -> Bool) {}
+    func setFrameRate(_ fps: Int) {}
+    func setStillListener(_ listener: StillListener?) {}
+    func refine(durationMs: Int) {}
+}
+
+/// Called by a `VideoSource` on its own threads, never both at once; `onMotion` comes before the first new frame is encoded.
+public struct StillListener {
+    public var onStill: () -> Void
+    public var onMotion: () -> Void
+
+    public init(onStill: @escaping () -> Void, onMotion: @escaping () -> Void) {
+        self.onStill = onStill
+        self.onMotion = onMotion
+    }
 }
 
 /// Audio as `MirrorSession` sees it. `config` is the CONFIG payload without the codec byte.
@@ -104,7 +124,7 @@ public final class MirrorSession: @unchecked Sendable {
     public var onAudioIssue: ((Error) -> Void)?
     /// A lower plan after repeated encoder failures.
     public var fallbackPlan: ((StreamPlan) -> StreamPlan?)?
-    /// Applies a step: resizes the source and calls `reconfigure`. False if there is nothing to move to.
+    /// Applies a step (calls `retune`). False if there is nothing to move to.
     public var qualityStep: ((QualityStep) -> Bool)?
 
     private let config: Config
@@ -121,6 +141,10 @@ public final class MirrorSession: @unchecked Sendable {
     private var audio: MediaChannel?
     private var plan: StreamPlan?
     private var bitrate: BitrateController?
+    /// The network's rate, for threads other than `queue`. Guarded by `lock`.
+    private var networkBps: Int64 = 0
+    private let stillRefresh = StillRefresh()
+    private var stillRefreshes = 0
     private let quality: QualityGovernor
     private var qualityStepsDown = 0
     private let keyframeGate = KeyframeGate()
@@ -155,6 +179,12 @@ public final class MirrorSession: @unchecked Sendable {
     private static let keyframeCoalesceUs: UInt64 = 200_000
     private static let maxDrainUs: Int64 = 250_000
     private static let drainCooldownAfterUs: UInt64 = 1_000_000
+    /// A refresh waits while the rate went down this recently: the network is busy.
+    private static let stillRefreshCalmMs: Int64 = 500
+    /// How long a still picture is sent often; on measured encoders the text is sharp after one to three seconds.
+    private static let stillRefineMs = 4_000
+    /// More delay than this above normal and the refresh gives up its extra bits.
+    private static let refreshMaxDelayUs: Int64 = 100_000
 
     public init(session: Session, config: Config = Config()) {
         self.session = session
@@ -162,7 +192,8 @@ public final class MirrorSession: @unchecked Sendable {
         quality = QualityGovernor(config: config.quality)
         sendQueue = SendQueue(onDrop: { [weak self] _ in self?.onQueueDrop() })
         captureGate = CaptureGate(onCongestion: { [weak self] in
-            self?.queue.async { self?.bitrate?.onSenderDrop() }
+            guard let self, !self.stillRefresh.ignoresCongestion(nowUs: MonotonicClock.nowUs()) else { return }
+            self.queue.async { self.bitrate?.onSenderDrop() }
         })
     }
 
@@ -177,6 +208,8 @@ public final class MirrorSession: @unchecked Sendable {
     public var paused: Bool { locked { isPaused } }
     public var resumeCount: Int { locked { resumes } }
     public var drainCount: Int { locked { drains } }
+    /// Still screen refreshes started (test and diagnostics).
+    public var stillRefreshCount: Int { locked { stillRefreshes } }
     public var audioDropped: Int64 { audioQueue.dropped }
 
     public func start() {
@@ -235,7 +268,16 @@ public final class MirrorSession: @unchecked Sendable {
                 return self.captureGate.ready(nowUs: now, depth: self.sendQueue.depth(),
                                               oldestAgeUs: self.sendQueue.oldestAgeUs(nowUs: now), sending: sending)
             }
-            bitrate = BitrateController(config: .init(initialBps: plan.startBps, minBps: plan.minBps, maxBps: plan.maxBps))
+            source.setStillListener(StillListener(
+                onStill: { [weak self] in
+                    self?.stillRefresh.onStill()
+                    self?.queue.async { self?.stillTick() }
+                },
+                onMotion: { [weak self, weak source] in
+                    guard let self, let source, self.stillRefresh.onMotion(nowUs: MonotonicClock.nowUs()) else { return }
+                    source.setBitrate(self.locked { self.networkBps }) // before the first new frame
+                }))
+            setController(plan, from: plan.startBps)
             locked { video = channel }
             sendStreamConfig(plan)
             statsLastTickUs = MonotonicClock.nowUs()
@@ -290,13 +332,36 @@ public final class MirrorSession: @unchecked Sendable {
         queue.async { [self] in
             guard !isEnded, let src = source else { return }
             src.stop()
-            let current = bitrate?.appliedBps ?? newPlan.startBps
+            _ = stillRefresh.interrupt(nowUs: MonotonicClock.nowUs()) // the new encoder starts at the network's rate
             locked { plan = newPlan }
-            bitrate = BitrateController(config: .init(initialBps: min(max(current, newPlan.minBps), newPlan.maxBps),
-                                                      minBps: newPlan.minBps, maxBps: newPlan.maxBps))
+            setController(newPlan, from: bitrate?.appliedBps ?? newPlan.startBps)
             sendStreamConfig(newPlan)
             startSource(newPlan)
         }
+    }
+
+    /// Quality step at the same frame size (`StreamPlanner.atFixedSize`): new bit rate range and frame rate, the encoder
+    /// keeps running. A plan of another size or encoder goes through `reconfigure`.
+    public func retune(_ newPlan: StreamPlan) {
+        queue.async { [self] in
+            guard !isEnded, let src = source, let old = locked({ plan }) else { return }
+            guard newPlan.encoderName == old.encoderName, newPlan.width == old.width, newPlan.height == old.height else {
+                reconfigure(newPlan)
+                return
+            }
+            _ = stillRefresh.interrupt(nowUs: MonotonicClock.nowUs()) // the rate set below replaces a refresh rate
+            locked { plan = newPlan }
+            setController(newPlan, from: bitrate?.appliedBps ?? newPlan.startBps)
+            src.setFrameRate(newPlan.fps)
+            src.setBitrate(locked { networkBps })
+            sendStreamConfig(newPlan)
+        }
+    }
+
+    private func setController(_ p: StreamPlan, from bps: Int64) {
+        let b = BitrateController(config: .init(initialBps: min(max(bps, p.minBps), p.maxBps), minBps: p.minBps, maxBps: p.maxBps))
+        bitrate = b
+        locked { networkBps = b.appliedBps }
     }
 
     /// The receiver shows "paused". The caller must stop feeding frames.
@@ -304,6 +369,7 @@ public final class MirrorSession: @unchecked Sendable {
         queue.async { [self] in
             guard !isEnded, !paused else { return }
             locked { isPaused = true }
+            interruptStillRefresh()
             controlSend(.pause)
         }
     }
@@ -343,8 +409,11 @@ public final class MirrorSession: @unchecked Sendable {
     private func startSource(_ p: StreamPlan) {
         guard let src = source else { return }
         do {
-            try src.start(plan: p, sink: { [weak self] frame in
-                self?.sendQueue.offer(frame, nowUs: MonotonicClock.nowUs())
+            try src.start(plan: p, sink: { [weak self, weak src] frame in
+                guard let self else { return }
+                // Whoever asked for it, a keyframe is softer than the refined picture it replaces.
+                if frame.isKeyframe && self.stillRefresh.active { src?.refine(durationMs: Self.stillRefineMs) }
+                self.sendQueue.offer(frame, nowUs: MonotonicClock.nowUs())
             }, onError: { [weak self] error in self?.onSourceError(error) })
         } catch {
             onSourceError(error)
@@ -365,6 +434,7 @@ public final class MirrorSession: @unchecked Sendable {
                 locked { plan = next }
                 sendStreamConfig(next)
             }
+            _ = stillRefresh.interrupt(nowUs: MonotonicClock.nowUs())
             startSource(next)
         }
     }
@@ -385,15 +455,15 @@ public final class MirrorSession: @unchecked Sendable {
         lastRxUs = now
         switch msg {
         case .pong(_, let t0, let t1, let t2):
-            if let sample = clock.onPong(t0Us: Int64(t0), t1Us: Int64(t1), t2Us: Int64(t2), t3Us: Int64(now)) {
+            if let sample = clock.onPong(t0Us: Int64(t0), t1Us: Int64(t1), t2Us: Int64(t2), t3Us: Int64(now)),
+               !stillRefresh.ignoresCongestion(nowUs: now) {
                 bitrate?.onRttSample(nowMs: Int64(now / 1000), rttUs: sample.rttUs)
             }
         case .keyframeRequest:
             requestKeyframe()
         case .receiverReport(let report):
             lastReport = report
-            bitrate?.onReceiverReport(nowMs: Int64(now / 1000), report: report)
-            checkLatencyBudget(report)
+            onReport(report, nowUs: now)
         case .bye(let reason):
             end(.remote(byeReason: reason))
         default:
@@ -420,6 +490,7 @@ public final class MirrorSession: @unchecked Sendable {
             return session
         }
         old.control.abort()
+        interruptStillRefresh() // the keyframe after RESUME goes out at the network's rate
         onLink?(.reconnecting)
         Task { [weak self] in await self?.reconnect(old) }
     }
@@ -531,7 +602,9 @@ public final class MirrorSession: @unchecked Sendable {
                 try channel.send(flags: flags, ptsUs: frame.ptsUs, payload: payload)
                 if !frame.isConfig { locked { framesSent += 1 } }
                 let delay = sendQueue.oldestAgeUs(nowUs: MonotonicClock.nowUs())
-                queue.async { [weak self] in self?.bitrate?.onSenderQueueDelay(delay) }
+                if !stillRefresh.ignoresCongestion(nowUs: MonotonicClock.nowUs()) {
+                    queue.async { [weak self] in self?.bitrate?.onSenderQueueDelay(delay) }
+                }
             } catch {
                 queue.async { [weak self] in
                     guard let self else { return }
@@ -579,6 +652,40 @@ public final class MirrorSession: @unchecked Sendable {
         locked { session }.control.send(.streamConfig(StreamConfig(
             streamKind: StreamKind.video, codec: p.codec, width: UInt16(clamping: p.width), height: UInt16(clamping: p.height),
             fps: UInt8(clamping: p.fps), bitrateBps: UInt32(clamping: bitrate?.appliedBps ?? p.startBps))))
+    }
+
+    private func onReport(_ report: ReceiverReport, nowUs: UInt64) {
+        guard let b = bitrate else { return }
+        guard stillRefresh.ignoresCongestion(nowUs: nowUs) else {
+            b.onReceiverReport(nowMs: Int64(nowUs / 1000), report: report)
+            checkLatencyBudget(report)
+            return
+        }
+        // The delay comes from the refresh. It may use what the link has to spare, but not build a queue that the next
+        // scroll would have to wait behind.
+        consecutiveOverBudgetReports = 0
+        if stillRefresh.active, report.framesReceived > 0, b.delayAboveBaselineUs(report) > Self.refreshMaxDelayUs,
+           stillRefresh.onOverload() {
+            source?.setBitrate(b.appliedBps)
+        }
+    }
+
+    /// Starts the refresh of a still screen; called when it stops and with every bitrate tick.
+    private func stillTick() {
+        guard !isEnded, let b = bitrate, let p = locked({ plan }), let src = source else { return }
+        let now = MonotonicClock.nowUs()
+        let healthy = locked { link == .connected && !isPaused && drainUntilUs == 0 } && sendQueue.depth() == 0
+            && !b.decreased(nowMs: Int64(now / 1000), withinMs: Self.stillRefreshCalmMs)
+        guard let bps = stillRefresh.poll(nowUs: now, appliedBps: b.appliedBps, plan: p, healthy: healthy) else { return }
+        locked { stillRefreshes += 1 }
+        src.setBitrate(bps)
+        // Motion may have come in between and set the network's rate before the line above.
+        if !stillRefresh.active { src.setBitrate(b.appliedBps) }
+        src.refine(durationMs: Self.stillRefineMs)
+    }
+
+    private func interruptStillRefresh() {
+        if stillRefresh.interrupt(nowUs: MonotonicClock.nowUs()) { source?.setBitrate(locked { networkBps }) }
     }
 
     private func checkLatencyBudget(_ report: ReceiverReport) {
@@ -638,13 +745,21 @@ public final class MirrorSession: @unchecked Sendable {
     private func bitrateTick() {
         guard let b = bitrate else { return }
         let nowMs = Int64(MonotonicClock.nowUs() / 1000)
-        if let bps = b.tick(nowMs: nowMs) { source?.setBitrate(bps) }
+        // The refresh showed what the link does not carry; the rate must not climb there while nothing else is sent.
+        if stillRefresh.overloaded { b.holdIncrease(nowMs: nowMs) }
+        if let bps = b.tick(nowMs: nowMs) {
+            locked { networkBps = bps }
+            // While the screen is still the encoder keeps the refresh rate; motion sets the network's rate back.
+            if !stillRefresh.active || stillRefresh.overloaded { source?.setBitrate(bps) }
+        }
+        stillTick()
         guard let p = locked({ plan }) else { return }
         if paused || linkState != .connected {
             quality.clearTimers()
             return
         }
-        guard let step = quality.tick(nowMs: nowMs, bitrateBps: b.appliedBps, minBps: p.minBps, maxBps: p.maxBps) else { return }
+        guard let step = quality.tick(nowMs: nowMs, bitrateBps: b.appliedBps, minBps: p.minBps, maxBps: p.maxBps,
+                                      lastResort: p.lastResort) else { return }
         // Restarting the encoder takes a while; the bitrate tick must keep its pace.
         queue.async { [weak self] in self?.applyQualityStep(step) }
     }

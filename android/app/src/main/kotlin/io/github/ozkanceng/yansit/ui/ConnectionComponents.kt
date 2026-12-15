@@ -54,6 +54,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -117,16 +118,17 @@ fun OtpCodeInput(
     enabled: Boolean = true,
     errorSignal: Int = 0,
     focusRequester: FocusRequester = remember { FocusRequester() },
+    /** The code that was sent by itself; keep it outside content that leaves the screen while connecting. */
+    autoSubmitted: MutableState<String?> = remember { mutableStateOf(null) },
 ) {
     val haptic = LocalHapticFeedback.current
     var isFocused by remember { mutableStateOf(false) }
-    var lastAutoSubmitted by remember { mutableStateOf<String?>(null) }
+    var lastAutoSubmitted by autoSubmitted
     val shakeOffset = remember { Animatable(0f) }
 
     // Yanlış kod / hata sinyalinde akıcı yatay titreşim ve haptic geri bildirim.
     LaunchedEffect(errorSignal) {
         if (errorSignal > 0) {
-            lastAutoSubmitted = null
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             for (dx in listOf(-14f, 14f, -10f, 10f, -6f, 6f, 0f)) {
                 shakeOffset.animateTo(dx, tween(durationMillis = 42, easing = FastOutSlowInEasing))

@@ -16,6 +16,8 @@ class QualityGovernor(private val config: Config = Config()) {
     data class Config(
         val downAfterMs: Long = 3_000,
         val upAfterMs: Long = 60_000,
+        /** Leaving the last resort: the next preset starts where this one ends, so trying costs little. */
+        val lastResortUpAfterMs: Long = upAfterMs / 6,
         val maxUpAfterMs: Long = 480_000,
         /** A fall this soon after a rise means the rise failed, so the next one waits twice as long. */
         val relapseWindowMs: Long = 30_000,
@@ -27,7 +29,7 @@ class QualityGovernor(private val config: Config = Config()) {
         val ceilingRatio: Double = 0.9,
     ) {
         init {
-            require(downAfterMs > 0 && upAfterMs in 1..maxUpAfterMs && minGapMs >= 0 && minGapDownMs >= 0)
+            require(downAfterMs > 0 && upAfterMs in 1..maxUpAfterMs && lastResortUpAfterMs in 1..upAfterMs && minGapMs >= 0 && minGapDownMs >= 0)
         }
     }
 
@@ -38,18 +40,23 @@ class QualityGovernor(private val config: Config = Config()) {
     private var upAfterMs = config.upAfterMs
     private var busy = false
 
-    /** @return a step to try; the caller must answer with [onSwitched] or [onRejected]. */
+    /**
+     * @param lastResort the session runs at the lowest preset
+     * @return a step to try; the caller must answer with [onSwitched] or [onRejected].
+     */
     @Synchronized
-    fun tick(nowMs: Long, bitrateBps: Long, minBps: Long, maxBps: Long): QualityStep? {
+    fun tick(nowMs: Long, bitrateBps: Long, minBps: Long, maxBps: Long, lastResort: Boolean = false): QualityStep? {
         if (busy) return null
         atFloorSinceMs = if (bitrateBps <= minBps * config.floorMargin) atFloorSinceMs ?: nowMs else null
         nearCeilingSinceMs = if (bitrateBps >= maxBps * config.ceilingRatio) nearCeilingSinceMs ?: nowMs else null
+        // Failed rises stretch both waits alike.
+        val riseAfterMs = if (lastResort) config.lastResortUpAfterMs * upAfterMs / config.upAfterMs else upAfterMs
         val sinceSwitchMs = lastSwitchMs?.let { nowMs - it } ?: Long.MAX_VALUE
         val step = when {
             sinceSwitchMs >= config.minGapDownMs &&
                 atFloorSinceMs?.let { nowMs - it >= config.downAfterMs } == true -> QualityStep.DOWN
             sinceSwitchMs >= config.minGapMs &&
-                nearCeilingSinceMs?.let { nowMs - it >= upAfterMs } == true -> QualityStep.UP
+                nearCeilingSinceMs?.let { nowMs - it >= riseAfterMs } == true -> QualityStep.UP
             else -> return null
         }
         busy = true

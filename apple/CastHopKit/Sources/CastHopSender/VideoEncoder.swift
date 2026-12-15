@@ -90,8 +90,15 @@ public final class VideoToolboxEncoder: VideoSource, @unchecked Sendable {
     /// Frames allowed inside the encoder. More would hold capture buffers and grow memory, so they are skipped.
     private static let maxInFlight = 3
     private static let keyframeIntervalSeconds = 10
+    /// No new frame for this long: the screen stopped (a scroll ended, a slide is up).
+    private static let stillAfterUs: UInt64 = 300_000
+    /// A still picture goes again this often while it is being refined.
+    private static let refineRepeatMs = 100
 
     private let lock = NSLock()
+    /// Taken before `lock`. A repeat of the old picture and the first new frame must not overtake each other, nor the
+    /// listener's calls for them.
+    private let stillLock = NSLock()
     private let resendQueue = DispatchQueue(label: "casthop.encoder.resend", qos: .userInteractive)
     private var session: VTCompressionSession?
     private var plan: StreamPlan?
@@ -104,6 +111,11 @@ public final class VideoToolboxEncoder: VideoSource, @unchecked Sendable {
     private var lastPixelBuffer: CVPixelBuffer?
     private var pacer = FramePacer()
     private var generation = 0
+    private var lastFrameUs: UInt64 = 0
+    private var still = false
+    private var refineUntilUs: UInt64 = 0
+    private var stillListener: StillListener?
+    private var stillTimer: DispatchSourceTimer?
     public private(set) var usesHardware = false
     /// Frames skipped because the encoder was behind.
     public private(set) var skippedBusy = 0
@@ -136,6 +148,14 @@ public final class VideoToolboxEncoder: VideoSource, @unchecked Sendable {
         generation += 1
         usesHardware = (hardware as? Bool) ?? false
         let resend = lastPixelBuffer != nil
+        if stillTimer == nil {
+            let timer = DispatchSource.makeTimerSource(queue: resendQueue)
+            timer.schedule(deadline: .now() + .milliseconds(Self.refineRepeatMs), repeating: .milliseconds(Self.refineRepeatMs),
+                           leeway: .milliseconds(5))
+            timer.setEventHandler { [weak self] in self?.stillTick() }
+            timer.resume()
+            stillTimer = timer
+        }
         lock.unlock()
         // A static screen delivers nothing, and a new encoder must still show the picture.
         if resend { scheduleResend() }
@@ -178,6 +198,8 @@ public final class VideoToolboxEncoder: VideoSource, @unchecked Sendable {
         sink = nil
         errorHandler = nil
         generation += 1
+        stillTimer?.cancel()
+        stillTimer = nil
         lock.unlock()
         if let old {
             VTCompressionSessionCompleteFrames(old, untilPresentationTimeStamp: .invalid)
@@ -198,6 +220,46 @@ public final class VideoToolboxEncoder: VideoSource, @unchecked Sendable {
         lock.unlock()
     }
 
+    public func setFrameRate(_ fps: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard fps > 0, let session else { return }
+        plan?.fps = fps
+        VTSessionSetProperty(session, key: kVTCompressionPropertyKey_ExpectedFrameRate, value: fps as CFNumber)
+    }
+
+    public func setStillListener(_ listener: StillListener?) {
+        lock.lock()
+        stillListener = listener
+        lock.unlock()
+    }
+
+    public func refine(durationMs: Int) {
+        lock.lock()
+        if still { refineUntilUs = MonotonicClock.nowUs() + UInt64(durationMs) * 1000 }
+        lock.unlock()
+    }
+
+    /// Notices that the screen stopped, and repeats the picture while it is being refined. The last frame of a scroll
+    /// goes out this way too when it came too soon after the one before.
+    private func stillTick() {
+        stillLock.lock()
+        defer { stillLock.unlock() }
+        let now = MonotonicClock.nowUs()
+        lock.lock()
+        guard session != nil, let image = lastPixelBuffer else {
+            lock.unlock()
+            return
+        }
+        let stopped = !still && now >= lastFrameUs + Self.stillAfterUs
+        if stopped { still = true }
+        let listener = stopped ? stillListener : nil
+        let again = still && now < refineUntilUs
+        lock.unlock()
+        listener?.onStill()
+        if again { submit(image, ptsUs: now) }
+    }
+
     public func requestKeyframe() {
         lock.lock()
         forceKeyframe = true
@@ -210,22 +272,36 @@ public final class VideoToolboxEncoder: VideoSource, @unchecked Sendable {
         let frameMs = 1000 / max(lock.withLock { plan?.fps ?? 30 }, 1)
         resendQueue.asyncAfter(deadline: .now() + .milliseconds(frameMs * 2)) { [weak self] in
             guard let self else { return }
+            self.stillLock.lock()
+            defer { self.stillLock.unlock() }
             self.lock.lock()
             let image = self.forceKeyframe ? self.lastPixelBuffer : nil
             self.lock.unlock()
-            if let image { self.encode(image, ptsUs: MonotonicClock.nowUs()) }
+            if let image { self.submit(image, ptsUs: MonotonicClock.nowUs()) }
         }
     }
 
-    /// Takes a frame in capture time. Skips it if the encoder is behind or the frame comes before the plan's frame time.
+    /// Takes a new frame in capture time. Skips it if the encoder is behind or it comes before the plan's frame time.
     public func encode(_ image: CVPixelBuffer, ptsUs: UInt64) {
+        stillLock.lock()
+        lock.lock()
+        lastFrameUs = MonotonicClock.nowUs()
+        lastPixelBuffer = image
+        let listener = still ? stillListener : nil
+        still = false
+        refineUntilUs = 0
+        lock.unlock()
+        listener?.onMotion() // before this frame reaches the encoder
+        stillLock.unlock()
+        submit(image, ptsUs: ptsUs)
+    }
+
+    private func submit(_ image: CVPixelBuffer, ptsUs: UInt64) {
         lock.lock()
         guard self.session != nil, let plan else {
-            lastPixelBuffer = image
             lock.unlock()
             return
         }
-        lastPixelBuffer = image
         let gate = frameGate
         let tooSoon = !pacer.admits(ptsUs: ptsUs, fps: plan.fps)
         if (tooSoon && !forceKeyframe) || inFlight >= Self.maxInFlight {

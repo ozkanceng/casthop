@@ -66,7 +66,7 @@ internal class SurfaceEncoder(private var caps: AndroidEncoderCaps) {
             setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
             setInteger(MediaFormat.KEY_BIT_RATE, plan.startBps.toInt())
             setInteger(MediaFormat.KEY_FRAME_RATE, plan.fps)
-            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, I_FRAME_INTERVAL_S)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, if (pacedBySource) SCREEN_I_FRAME_INTERVAL_S else I_FRAME_INTERVAL_S)
             setInteger(
                 MediaFormat.KEY_BITRATE_MODE,
                 if (caps.supportsCbr) MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_CBR
@@ -115,7 +115,7 @@ internal class SurfaceEncoder(private var caps: AndroidEncoderCaps) {
     }
 
     fun setBitrate(bps: Long) {
-        setParams(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, bps.toInt()) })
+        setParams(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_VIDEO_BITRATE, maxOf(bps, caps.bitrateRange.first).toInt()) })
     }
 
     private fun setParams(params: Bundle) {
@@ -191,6 +191,8 @@ internal class SurfaceEncoder(private var caps: AndroidEncoderCaps) {
         // Each periodic IDR is a burst on the air. TCP loses nothing, and every real need for one (start,
         // reconnect, dropped frames, receiver request) already asks for it.
         const val I_FRAME_INTERVAL_S = 10
+        /** On a still screen each one would also undo the sharp text (StillRefresh). */
+        const val SCREEN_I_FRAME_INTERVAL_S = 600
         const val REPEAT_AFTER_US = 100_000L
     }
 }

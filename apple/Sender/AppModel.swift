@@ -418,7 +418,8 @@ final class AppModel: ObservableObject {
             return
         }
         let capture = CameraCapture()
-        let engine = BroadcastEngine(store: store, device: .init(name: UIDevice.current.name, appVersion: version), sendsAudio: false)
+        let engine = BroadcastEngine(store: store, device: .init(name: UIDevice.current.name, appVersion: version), sendsAudio: false,
+                                     content: .camera)
         capture.onFrame = { [weak engine] image, ptsUs in engine?.video(image, rotation: .none, ptsUs: ptsUs) }
         capture.onInterruption = { [weak self] interrupted in
             Task { @MainActor in self?.cameraInterrupted(interrupted) }

@@ -8,9 +8,14 @@ import org.junit.jupiter.api.Test
 class BitrateControllerTest {
     private val config = BitrateController.Config(initialBps = 16_000_000, minBps = 4_000_000, maxBps = 24_000_000)
 
-    private fun report(c2rAvgUs: Long, received: Long = 30, dropped: Long = 0) = ControlMessage.ReceiverReport(
+    private fun report(
+        c2rAvgUs: Long,
+        received: Long = 30,
+        dropped: Long = 0,
+        c2rMinUs: Long = c2rAvgUs,
+    ) = ControlMessage.ReceiverReport(
         intervalMs = 500, framesReceived = received, framesRendered = received - dropped, framesDropped = dropped,
-        bytesReceived = 1_000_000, c2rAvgUs = c2rAvgUs, c2rMinUs = c2rAvgUs, c2rMaxUs = c2rAvgUs,
+        bytesReceived = 1_000_000, c2rAvgUs = c2rAvgUs, c2rMinUs = c2rMinUs, c2rMaxUs = c2rAvgUs,
         c2dAvgUs = c2rAvgUs, decodeBacklog = 0, audioLate = 0,
     )
 
@@ -43,15 +48,58 @@ class BitrateControllerTest {
     }
 
     @Test
-    fun `rising receiver delay is congestion even without queue delay`() {
+    fun `a standing queue is congestion even without queue delay at the sender`() {
         val c = BitrateController(config)
         c.tick(0)
         c.onReceiverReport(0, report(20_000))
-        c.tick(250)
-        c.onReceiverReport(500, report(24_000))         // +8 ms/s: eşik altı
+        c.onReceiverReport(500, report(70_000))         // +50 ms once: may be the radio
         assertNull(c.tick(500))
-        c.onReceiverReport(1_000, report(45_000))       // 1 sn'de +25 ms
+        c.onReceiverReport(1_000, report(90_000))       // and it stays
         assertEquals(11_200_000, c.tick(1_000))
+    }
+
+    @Test
+    fun `one report is enough when the link almost stops`() {
+        val c = BitrateController(config)
+        c.tick(0)
+        c.onReceiverReport(0, report(20_000))
+        c.onReceiverReport(500, report(160_000))
+        assertEquals(11_200_000, c.tick(500))
+    }
+
+    @Test
+    fun `late frames are not congestion while others come through on time`() {
+        // A phone hotspot: the average jumps by 60 ms from report to report, the fastest frame stays fast.
+        val c = BitrateController(config)
+        var t = 0L
+        while (t <= 20_000) {
+            c.onReceiverReport(t, report(if (t % 1_000 == 0L) 25_000 else 85_000, c2rMinUs = 22_000))
+            c.tick(t)
+            assertTrue(c.appliedBps >= 16_000_000, "fell to ${c.appliedBps} at $t ms")
+            t += 500
+        }
+    }
+
+    @Test
+    fun `a queue that shrinks after a cut is not cut again`() {
+        val c = BitrateController(config)
+        c.tick(0)
+        c.onReceiverReport(0, report(20_000))
+        c.onReceiverReport(500, report(200_000))
+        assertEquals(11_200_000, c.tick(500))
+        c.onReceiverReport(1_000, report(150_000))      // still far above the baseline, but draining
+        assertNull(c.tick(1_000))
+        c.onReceiverReport(1_500, report(90_000))
+        assertNull(c.tick(1_500))
+    }
+
+    @Test
+    fun `a longer route becomes the new baseline`() {
+        val c = BitrateController(config)
+        var t = 0L
+        while (t <= 5_000) { c.onReceiverReport(t, report(20_000)); c.tick(t); t += 500 }
+        while (t <= 60_000) { c.onReceiverReport(t, report(90_000)); c.tick(t); t += 500 }
+        assertTrue(c.appliedBps > 16_000_000, "stuck at ${c.appliedBps}")
     }
 
     @Test
@@ -88,17 +136,17 @@ class BitrateControllerTest {
     }
 
     @Test
-    fun `the delay trend starts again when the picture moves`() {
+    fun `delays before and after a still screen are not taken together`() {
         val c = BitrateController(config)
         c.tick(0)
-        c.onReceiverReport(0, report(20_000, received = 1))
-        // Moving again: the first busy report must not be compared with the still screen's delay.
-        c.onReceiverReport(500, report(60_000))
-        assertNull(c.tick(500))
-        c.onReceiverReport(1_000, report(61_000))
-        assertNull(c.tick(1_000))
-        c.onReceiverReport(1_500, report(90_000))       // +30 ms in 1 s while moving
-        assertEquals(11_200_000, c.tick(1_500))
+        c.onReceiverReport(0, report(20_000))
+        c.onReceiverReport(500, report(70_000))
+        c.onReceiverReport(1_000, report(20_000, received = 1))
+        // Moving again: this is the first late report, not the second in a row.
+        c.onReceiverReport(1_500, report(70_000))
+        assertNull(c.tick(1_500))
+        c.onReceiverReport(2_000, report(80_000))
+        assertEquals(11_200_000, c.tick(2_000))
     }
 
     @Test
@@ -199,14 +247,18 @@ class BitrateControllerTest {
     }
 
     @Test
-    fun `rtt spike triggers mild backoff and recovers when latency normalizes`() {
+    fun `a lasting rtt rise triggers mild backoff and recovers when latency normalizes`() {
         val c = BitrateController(config)
         c.tick(0)
         c.onRttSample(0, 15_000)               // 15 ms clean baseline
-        c.onRttSample(1_000, 140_000)          // 140 ms spike (> 100 ms & > 2x baseline)
-        val afterSpike = c.tick(1_000)
+        c.onRttSample(250, 140_000)            // one slow PONG is a sleeping radio
+        c.onRttSample(500, 20_000)
+        c.tick(500)
+        assertEquals(16_000_000, c.appliedBps)
+        for (t in 750L..1_250L step 250) c.onRttSample(t, 140_000) // 140 ms three times (> 100 ms & > 2x baseline)
+        val afterSpike = c.tick(1_250)
         assertEquals(13_600_000, afterSpike)
-        var t = 1_250L
+        var t = 1_500L
         while (t <= 8_000) {
             if (t % 1_000L == 0L) c.onRttSample(t, 16_000)
             c.tick(t)

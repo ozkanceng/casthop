@@ -35,23 +35,6 @@
         }
       }
     },
-    "540p, 24 fps. Smoothest choice on congested or slow mobile hotspots.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "540p, 24 fps. Smoothest choice on congested or slow mobile hotspots."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "540p, 24 fps. Yoğun veya yavaş mobil hotspot için en akıcı seçenek."
-          }
-        }
-      }
-    },
     "6-digit code on the board": {
       "extractionState": "manual",
       "localizations": {
@@ -82,23 +65,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "6 haneli bağlantı kodu, 6 haneden %lld hane girildi"
-          }
-        }
-      }
-    },
-    "720p, 30 fps for crowded or 2.4 GHz networks.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "720p, 30 fps for crowded or 2.4 GHz networks."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kalabalık veya 2,4 GHz ağlar için 720p, 30 fps."
           }
         }
       }
@@ -2925,6 +2891,40 @@
         }
       }
     },
+    "Text stays sharp: the board's resolution, 15 fps. Only when the link cannot carry even Weak network.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text stays sharp: the board's resolution, 15 fps. Only when the link cannot carry even Weak network."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazılar net kalır: tahtanın çözünürlüğü, 15 fps. Yalnız bağlantı Zayıf ağ ayarını da taşıyamıyorsa."
+          }
+        }
+      }
+    },
+    "Text stays sharp: the board's resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Text stays sharp: the board's resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazılar net kalır: tahtanın çözünürlüğü, 30 fps, düşük bit hızı. Kalabalık, 2,4 GHz ağ ve telefon hotspot'u için."
+          }
+        }
+      }
+    },
     "The QR code is no longer valid": {
       "extractionState": "manual",
       "localizations": {
@@ -3418,19 +3418,19 @@
         }
       }
     },
-    "Very weak network / Hotspot": {
+    "Very weak network": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Very weak network / Hotspot"
+            "value": "Very weak network"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Çok zayıf ağ / Hotspot"
+            "value": "Çok zayıf ağ"
           }
         }
       }

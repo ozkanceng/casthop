@@ -1,6 +1,14 @@
 import Foundation
 
 /// AIMD bitrate controller (PROTOCOL.md §7.6). Pure logic: time comes from the caller.
+///
+/// Signs of congestion: frames waiting or dropped at the sender, frames dropped at the receiver, and a standing queue on
+/// the way: even the fastest frame of a report took `standingDelayUs` longer than the fastest of the last
+/// `baselineWindowMs`, twice in a row.
+///
+/// The average delay is not one of them. On a phone hotspot every frame crosses the air twice and waits for radios that
+/// sleep or serve someone else, so the average jumps by tens of milliseconds while the link has plenty of room; taking
+/// that for congestion kept the rate at the floor and the text on the board soft.
 public final class BitrateController {
     public struct Config {
         public var initialBps: Int64
@@ -19,18 +27,24 @@ public final class BitrateController {
         public var decreaseHoldMs: Int64 = 500
         public var stableMsBeforeIncrease: Int64 = 2000
         public var queueDelayThresholdUs: Int64 = 50_000
-        public var delaySlopeThresholdUsPerSec: Int64 = 15_000
-        public var slopeWindowMs: Int64 = 1000
+        /// A report's least capture→receive delay this far above the baseline, twice in a row, is a standing queue.
+        public var standingDelayUs: Int64 = 40_000
+        /// This far above, one report is enough: the link has (almost) stopped.
+        public var severeDelayUs: Int64 = 120_000
+        /// The baseline is the least delay of this window, so it follows a change of route.
+        public var baselineWindowMs: Int64 = 10_000
         public var dropRatioThreshold = 0.05
-        /// Absolute capture→receive delay above which bitrate stops growing (prevents bufferbloat plateau ramps).
+        /// Least capture→receive delay of a report above which bitrate stops growing (prevents bufferbloat plateau ramps).
         public var highDelayHoldUs: Int64 = 160_000
-        /// Absolute capture→receive delay above which bitrate gently backs off even if slope is flat.
+        /// Least capture→receive delay of a report above which bitrate gently backs off even if it stays flat.
         public var highDelayDecreaseUs: Int64 = 240_000
         /// RTT above this AND `rttSpikeFactor`× baseline signals link congestion (e.g. mobile hotspot contention).
         public var highRttThresholdUs: Int64 = 100_000
         public var rttSpikeFactor = 2.0
+        /// The least RTT of this many samples counts: one slow PONG is a sleeping radio, not a queue.
+        public var rttSamples = 3
         /// A report with fewer frames says nothing about the link: a still screen is redrawn a few times a second,
-        /// and one late frame would read as a rising delay or a 100% drop.
+        /// and one late frame would read as a standing queue or a 100% drop.
         public var minReportFrames = BitrateController.idleReportFrames
         /// A new value goes to the encoder only if it differs from the applied one by this ratio.
         public var applyThresholdRatio = 0.05
@@ -45,7 +59,7 @@ public final class BitrateController {
 
     private struct DelayPoint {
         let atMs: Int64
-        let c2rAvgUs: Int64
+        let leastUs: Int64
     }
 
     private static let longAgo = Int64.min / 2
@@ -63,12 +77,16 @@ public final class BitrateController {
     private var queueDelayUs: Int64 = 0
     private var pendingHardCongestion = false
     private var pendingMildCongestion = false
-    private var lastReportC2rUs: Int64 = 0
+    /// Least delay of the last report that counted, and how far it was above the baseline; 0 after a still screen.
+    private var lastLeastUs: Int64 = 0
+    private var lastExcessUs: Int64 = 0
     private var lastReportAtMs = longAgo
     private var baselineRttUs: Int64?
+    private var recentRttUs: [Int64] = []
     private var recoveryTarget = 0.0
     private var falling = false
-    private var delayHistory: [DelayPoint] = []
+    /// Rising least delays of the last `baselineWindowMs`; the first one is the baseline.
+    private var baseline: [DelayPoint] = []
 
     public init(config: Config) {
         self.config = config
@@ -83,7 +101,7 @@ public final class BitrateController {
     /// The sender dropped frames because of a backlog.
     public func onSenderDrop() { pendingHardCongestion = true }
 
-    /// PING/PONG RTT measurement: spikes well above baseline count as mild congestion.
+    /// PING/PONG RTT: mild congestion once even the fastest of the last `rttSamples` is far above the baseline.
     public func onRttSample(nowMs: Int64, rttUs: Int64) {
         guard rttUs > 0 else { return }
         if let base = baselineRttUs {
@@ -91,9 +109,12 @@ public final class BitrateController {
         } else {
             baselineRttUs = rttUs
         }
-        let ref = baselineRttUs ?? rttUs
-        if rttUs >= config.highRttThresholdUs &&
-            (Double(rttUs) >= Double(ref) * config.rttSpikeFactor || Double(rttUs) >= Double(config.highRttThresholdUs) * 2.5)
+        recentRttUs.append(rttUs)
+        if recentRttUs.count > config.rttSamples { recentRttUs.removeFirst() }
+        guard recentRttUs.count == config.rttSamples, let least = recentRttUs.min() else { return }
+        let ref = baselineRttUs ?? least
+        if least >= config.highRttThresholdUs &&
+            (Double(least) >= Double(ref) * config.rttSpikeFactor || Double(least) >= Double(config.highRttThresholdUs) * 2.5)
         {
             pendingMildCongestion = true
             lastCongestionMs = max(lastCongestionMs, nowMs - config.stableMsBeforeIncrease / 2)
@@ -102,32 +123,44 @@ public final class BitrateController {
 
     public func onReceiverReport(nowMs: Int64, report: ReceiverReport) {
         guard report.framesReceived >= config.minReportFrames else {
-            // The delay trend starts again once the picture moves.
-            delayHistory.removeAll()
-            lastReportC2rUs = 0
+            // Two reports in a row must both come from a moving picture.
+            lastLeastUs = 0
+            lastExcessUs = 0
             return
         }
-        let c2r = Int64(report.c2rAvgUs)
-        lastReportC2rUs = c2r
-        lastReportAtMs = nowMs
-        delayHistory.append(DelayPoint(atMs: nowMs, c2rAvgUs: c2r))
-        while delayHistory.count > 2 && nowMs - delayHistory[1].atMs >= config.slopeWindowMs {
-            delayHistory.removeFirst()
-        }
-        if report.framesReceived > 0,
-           Double(report.framesDropped) / Double(report.framesReceived) > config.dropRatioThreshold {
+        if Double(report.framesDropped) / Double(report.framesReceived) > config.dropRatioThreshold {
             pendingHardCongestion = true
         }
-        let oldest = delayHistory[0]
-        let dt = nowMs - oldest.atMs
-        if dt >= config.slopeWindowMs / 2 {
-            let slopePerSec = Double(c2r - oldest.c2rAvgUs) * 1000.0 / Double(dt)
-            if slopePerSec > Double(config.delaySlopeThresholdUsPerSec) { pendingHardCongestion = true }
+
+        let leastUs = Int64(report.c2rMinUs)
+        baseline.removeAll { nowMs - $0.atMs > config.baselineWindowMs }
+        while let last = baseline.last, last.leastUs >= leastUs { baseline.removeLast() }
+        baseline.append(DelayPoint(atMs: nowMs, leastUs: leastUs))
+
+        let excessUs = leastUs - baseline[0].leastUs
+        let standing = excessUs > config.standingDelayUs && lastExcessUs > config.standingDelayUs
+        if standing || excessUs > config.severeDelayUs {
+            // A queue that already shrinks needs no further cut, only time: the last one was enough.
+            if leastUs >= lastLeastUs { pendingHardCongestion = true } else { lastCongestionMs = max(lastCongestionMs, nowMs) }
         }
-        if c2r >= config.highDelayDecreaseUs {
-            pendingMildCongestion = true
-        }
+        if leastUs >= config.highDelayDecreaseUs { pendingMildCongestion = true }
+
+        lastLeastUs = leastUs
+        lastExcessUs = excessUs
+        lastReportAtMs = nowMs
     }
+
+    /// How far even the report's fastest frame was above the usual delay; 0 without a baseline. Changes nothing here.
+    public func delayAboveBaselineUs(_ report: ReceiverReport) -> Int64 {
+        let leastUs = Int64(report.c2rMinUs)
+        return max(0, leastUs - (baseline.first?.leastUs ?? leastUs))
+    }
+
+    /// The rate went down within the last `windowMs`: the network was congested lately.
+    public func decreased(nowMs: Int64, withinMs windowMs: Int64) -> Bool { nowMs - lastDecreaseMs < windowMs }
+
+    /// No growth for `stableMsBeforeIncrease` from now: the link is known to carry no more.
+    public func holdIncrease(nowMs: Int64) { lastCongestionMs = max(lastCongestionMs, nowMs) }
 
     /// Runs every `tickMs`. Returns a bitrate to give to the encoder, or nil if nothing changes.
     public func tick(nowMs: Int64) -> Int64? {
@@ -139,7 +172,7 @@ public final class BitrateController {
         let hardCongested = pendingHardCongestion || queueDelayUs > config.queueDelayThresholdUs
         let mildCongested = pendingMildCongestion
         let reportFresh = nowMs - lastReportAtMs <= 1_500
-        let holdIncrease = reportFresh && lastReportC2rUs >= config.highDelayHoldUs
+        let holdIncrease = reportFresh && lastLeastUs >= config.highDelayHoldUs
         pendingHardCongestion = false
         pendingMildCongestion = false
 
@@ -182,11 +215,13 @@ public final class BitrateController {
         queueDelayUs = 0
         pendingHardCongestion = false
         pendingMildCongestion = false
-        lastReportC2rUs = 0
+        lastLeastUs = 0
+        lastExcessUs = 0
         lastReportAtMs = Self.longAgo
         baselineRttUs = nil
+        recentRttUs.removeAll()
         recoveryTarget = 0
         falling = false
-        delayHistory.removeAll()
+        baseline.removeAll()
     }
 }

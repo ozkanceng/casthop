@@ -41,6 +41,14 @@ class QualityGovernorTest {
     }
 
     @Test
+    fun `the last resort is left after ten seconds near the ceiling`() {
+        val g = QualityGovernor()
+        assertNull(g.tick(0, max, min, max, lastResort = true))
+        assertNull(g.tick(9_750, max, min, max, lastResort = true))
+        assertEquals(QualityStep.UP, g.tick(10_000, max, min, max, lastResort = true))
+    }
+
+    @Test
     fun `a middle rate never steps`() {
         assertNull(QualityGovernor().run(middle, 0, 600_000))
     }

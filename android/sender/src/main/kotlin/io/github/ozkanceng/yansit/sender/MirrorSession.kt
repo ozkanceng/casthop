@@ -49,6 +49,12 @@ interface VideoSource {
      */
     fun setStillListener(listener: StillListener?) = Unit
 
+    /**
+     * Sends a still picture about ten times a second for [durationMs] so the encoder can correct it ([StillRefresh]),
+     * or until it changes. Called from any thread; sources without a still listener ignore it.
+     */
+    fun refine(durationMs: Long) = Unit
+
     fun stop()
 }
 
@@ -185,8 +191,9 @@ class MirrorSession(
     @Volatile private var consecutiveHighDelay = 0
     /** Yol boşaltma sayısı (test ve tanılama). */
     val drainCount: AtomicInteger = AtomicInteger()
-    /** Still screen refresh keyframes sent (test and diagnostics). */
+    /** Still screen refreshes started, and how many of them needed a keyframe (test and diagnostics). */
     val stillRefreshCount: AtomicInteger = AtomicInteger()
+    val stillKeyframeCount: AtomicInteger = AtomicInteger()
     private var statsFramesAtLastTick = 0L
     private var statsDroppedAtLastTick = 0L
     private var statsLastTickUs = 0L
@@ -227,8 +234,12 @@ class MirrorSession(
         source.setFrameGate(::captureReady)
         source.setStillListener(
             object : StillListener {
-                override fun onStill() = onContentStill()
-                override fun onMotion() = onContentMotion()
+                override fun onStill() {
+                    stillRefresh.onStill()
+                    stillTick()
+                }
+
+                override fun onMotion() = endStillRefresh(stillRefresh::onMotion)
             },
         )
         scheduler.scheduleWithFixedDelay(::bitrateTick, BITRATE_TICK_MS, BITRATE_TICK_MS, TimeUnit.MILLISECONDS)
@@ -347,7 +358,7 @@ class MirrorSession(
     fun reconfigure(newPlan: StreamPlan) {
         val src = source ?: return
         if (ended.get()) return
-        stillRefresh.onMotion(MonotonicClock.nowUs()) // the new encoder starts at the network's rate
+        stillRefresh.interrupt(MonotonicClock.nowUs()) // the new encoder starts at the network's rate
         src.stop()
         ramp = null
         plan = newPlan
@@ -370,13 +381,14 @@ class MirrorSession(
         val src = source ?: return
         val old = plan ?: return
         if (ended.get()) return
-        if (newPlan.copy(fps = old.fps, startBps = old.startBps, minBps = old.minBps, maxBps = old.maxBps) != old) {
+        val sameFrame = newPlan.encoderName == old.encoderName && newPlan.width == old.width && newPlan.height == old.height
+        if (!sameFrame) {
             reconfigure(newPlan)
             return
         }
         ramp = null
         plan = newPlan
-        stillRefresh.onMotion(MonotonicClock.nowUs()) // the rate set below replaces a refresh rate
+        stillRefresh.interrupt(MonotonicClock.nowUs()) // the rate set below replaces a refresh rate
         val b = BitrateController(
             BitrateController.Config(
                 (bitrate?.appliedBps ?: newPlan.startBps).coerceIn(newPlan.minBps, newPlan.maxBps),
@@ -395,7 +407,7 @@ class MirrorSession(
     fun pause() {
         if (paused || ended.get()) return
         paused = true
-        endStillRefresh()
+        endStillRefresh(stillRefresh::interrupt)
         sendOffThread { session.control.send(ControlMessage.Pause) }
     }
 
@@ -415,7 +427,19 @@ class MirrorSession(
     private fun startSource(p: StreamPlan) {
         val src = source ?: return
         try {
-            src.start(p, { frame -> queue.offer(frame, MonotonicClock.nowUs()) }, ::onSourceError)
+            src.start(
+                p,
+                { frame ->
+                    stillRefresh.onEncoded(frame.data.size)
+                    // Whoever asked for it, a keyframe is softer than the refined picture it replaces.
+                    if (frame.isKeyframe && stillRefresh.active) {
+                        if (stillRefresh.settled) endStillRefresh(stillRefresh::interrupt) // the next tick starts again
+                        else src.refine(STILL_REFINE_MS)
+                    }
+                    queue.offer(frame, MonotonicClock.nowUs())
+                },
+                ::onSourceError,
+            )
             ramp?.let { src.setFrameRate(it.fps) }
         } catch (e: Exception) {
             onSourceError(e)
@@ -442,6 +466,7 @@ class MirrorSession(
                 plan = next
                 trySend { sendStreamConfig(next) }
             }
+            stillRefresh.interrupt(MonotonicClock.nowUs())
             startSource(next)
         }
     }
@@ -469,8 +494,7 @@ class MirrorSession(
                     is ControlMessage.KeyframeRequest -> requestKeyframe()
                     is ControlMessage.ReceiverReport -> {
                         lastReport = msg
-                        bitrate?.onReceiverReport(MonotonicClock.nowUs() / 1000, msg)
-                        checkLatencyBudget(msg)
+                        onReport(msg)
                     }
                     is ControlMessage.Bye -> {
                         end(SessionEnd.Remote(msg.reason))
@@ -530,7 +554,7 @@ class MirrorSession(
         audio?.close()
         audio = null
         old.control.close()
-        endStillRefresh() // the keyframe after RESUME goes out at the network's rate
+        endStillRefresh(stillRefresh::interrupt) // the keyframe after RESUME goes out at the network's rate
         onLink(LinkState.RECONNECTING)
         Thread({ reconnectLoop(old, cause) }, "mirror-reconnect").apply { isDaemon = true; start() }
     }
@@ -674,6 +698,24 @@ class MirrorSession(
         )
     }
 
+    private fun onReport(report: ControlMessage.ReceiverReport) {
+        val b = bitrate ?: return
+        val now = MonotonicClock.nowUs()
+        if (!stillRefresh.ignoresCongestion(now)) {
+            b.onReceiverReport(now / 1000, report)
+            checkLatencyBudget(report)
+            return
+        }
+        // The delay comes from the refresh. It may use what the link has to spare, but not build a queue that the
+        // next scroll would have to wait behind.
+        consecutiveHighDelay = 0
+        if (stillRefresh.active && report.framesReceived > 0 && b.delayAboveBaselineUs(report) > REFRESH_MAX_DELAY_US) {
+            synchronized(stillRefresh) {
+                if (stillRefresh.onOverload()) source?.setBitrate(b.appliedBps)
+            }
+        }
+    }
+
     private fun checkLatencyBudget(report: ControlMessage.ReceiverReport) {
         val now = MonotonicClock.nowUs()
         // A still screen (a few redraws a second) has nothing queued to drain; one late redraw is not a backlog.
@@ -707,8 +749,8 @@ class MirrorSession(
 
     // --- Still screen refresh ([StillRefresh]) ---
 
-    /** The screen stopped changing: on a healthy link, send it once more as a sharper keyframe. */
-    private fun onContentStill() {
+    /** Starts or continues the refresh of a still screen; called when it stops and with every bit rate tick. */
+    private fun stillTick() {
         if (ended.get()) return
         val b = bitrate ?: return
         val p = plan ?: return
@@ -716,21 +758,28 @@ class MirrorSession(
         val nowUs = MonotonicClock.nowUs()
         val healthy = linkState == LinkState.CONNECTED && !paused && drainUntilUs == 0L && queue.depth() == 0 &&
             !b.decreasedWithin(nowUs / 1000, STILL_REFRESH_CALM_MS)
+        val starting: Boolean
+        val step: StillRefresh.Step
         synchronized(stillRefresh) {
-            val boost = stillRefresh.onStill(nowUs, b.appliedBps, p, healthy) ?: return
-            src.setBitrate(boost)
+            starting = !stillRefresh.active
+            step = stillRefresh.poll(nowUs, b.appliedBps, p, healthy) ?: return
+            if (starting || step.kind == StillRefresh.Kind.SETTLE) src.setBitrate(step.bps)
         }
-        stillRefreshCount.incrementAndGet()
-        // The source draws the picture again now; the encoder makes it a keyframe at the new rate.
-        requestKeyframe()
+        if (starting) {
+            stillRefreshCount.incrementAndGet()
+            src.refine(STILL_REFINE_MS)
+        }
+        if (step.kind == StillRefresh.Kind.SETTLE) src.refine(STILL_SETTLE_MS)
+        if (step.kind == StillRefresh.Kind.KEYFRAME) {
+            stillKeyframeCount.incrementAndGet()
+            forceKeyframe()
+        }
     }
 
-    /** The screen moves again: the network's rate before the first new frame. */
-    private fun onContentMotion() = endStillRefresh()
-
-    private fun endStillRefresh() {
+    /** The network's rate again; on motion this comes before the first new frame. */
+    private fun endStillRefresh(end: (Long) -> Boolean) {
         synchronized(stillRefresh) {
-            if (stillRefresh.onMotion(MonotonicClock.nowUs())) bitrate?.let { source?.setBitrate(it.appliedBps) }
+            if (end(MonotonicClock.nowUs())) bitrate?.let { source?.setBitrate(it.appliedBps) }
         }
     }
 
@@ -740,11 +789,18 @@ class MirrorSession(
         if (!keyframeGate.onRequest(now)) return
         val last = lastKeyframeRequestUs.get()
         if (now - last < KEYFRAME_COALESCE_US || !lastKeyframeRequestUs.compareAndSet(last, now)) return
+        unsettle()
         source?.requestKeyframe()
+    }
+
+    /** A keyframe at the settled rate would be unreadable; after it the refresh starts again. */
+    private fun unsettle() {
+        if (stillRefresh.settled) endStillRefresh(stillRefresh::interrupt)
     }
 
     private fun forceKeyframe() {
         lastKeyframeRequestUs.set(MonotonicClock.nowUs())
+        unsettle()
         source?.requestKeyframe()
     }
 
@@ -769,13 +825,16 @@ class MirrorSession(
     private fun bitrateTick() {
         val b = bitrate ?: return
         val nowMs = MonotonicClock.nowUs() / 1000
+        // The refresh showed what the link does not carry; the rate must not climb there while nothing else is sent.
+        if (stillRefresh.overloaded) b.holdIncrease(nowMs)
         b.tick(nowMs)?.let { bps ->
             // While the screen is still the encoder keeps the refresh rate; motion sets the network's rate back.
             synchronized(stillRefresh) {
-                if (!stillRefresh.active) source?.setBitrate(bps)
+                if (!stillRefresh.active || (stillRefresh.overloaded && !stillRefresh.settled)) source?.setBitrate(bps)
             }
             video?.setSendBufferBytes(sendBufferFor(bps))
         }
+        stillTick()
         rampTick(nowMs, b)
         qualityTick(nowMs, b)
     }
@@ -796,7 +855,7 @@ class MirrorSession(
             quality.clearTimers()
             return
         }
-        val step = quality.tick(nowMs, b.appliedBps, p.minBps, p.maxBps) ?: return
+        val step = quality.tick(nowMs, b.appliedBps, p.minBps, p.maxBps, p.lastResort) ?: return
         // Restarting the encoder takes a while; the bitrate tick must keep its pace.
         scheduler.execute { applyQualityStep(step) }
     }
@@ -905,8 +964,14 @@ class MirrorSession(
         const val FAST_PING_INTERVAL_MS = 50L
         const val STATS_INTERVAL_MS = 1000L
         const val KEYFRAME_COALESCE_US = 200_000L
-        /** No refresh while the rate went down this recently: the network is busy. */
-        const val STILL_REFRESH_CALM_MS = 2_000L
+        /** A refresh waits while the rate went down this recently: the network is busy. */
+        const val STILL_REFRESH_CALM_MS = 500L
+        /** A still picture is sent often at most this long; [StillRefresh] settles earlier. */
+        const val STILL_REFINE_MS = 4_000L
+        /** This many more at the settled rate: ten repeats bring the measured encoders back to a coarse quantizer. */
+        const val STILL_SETTLE_MS = 1_000L
+        /** More delay than this above normal and the refresh gives up its extra bits. */
+        const val REFRESH_MAX_DELAY_US = 100_000L
         const val MAX_DRAIN_US = 250_000L
         const val ATTACH_WAIT_RECONNECT_MS = 3000L
         const val NETWORK_PROBE_TIMEOUT_MS = 750L

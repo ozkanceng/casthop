@@ -75,6 +75,9 @@ final class SharedStateTests: XCTestCase {
         XCTAssertEqual(Preset.start(chosen: .best, remembered: .weakNetwork), .weakNetwork)
         XCTAssertEqual(Preset.start(chosen: .balanced, remembered: .best), .balanced)
         XCTAssertEqual(Preset.start(chosen: .weakNetwork, remembered: .balanced), .weakNetwork)
+        // The last resort is for one lesson, not for the next; only the teacher's own choice starts there.
+        XCTAssertEqual(Preset.start(chosen: .best, remembered: .ultraLow), .weakNetwork)
+        XCTAssertEqual(Preset.start(chosen: .ultraLow, remembered: nil), .ultraLow)
     }
 
     func testQualityIsBalancedUntilChosen() {

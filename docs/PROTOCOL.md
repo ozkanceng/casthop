@@ -299,12 +299,18 @@ Son 8 örnekten en düşük `rtt`'li örneğin `offset`'i kullanılır. S her PI
 
 ```
 her alıcı raporunda:
-  frames_received < 5 ise rapor yok sayılır, c2r eğim geçmişi silinir
+  frames_received < 5 ise rapor yok sayılır; "üst üste iki rapor" sayımı baştan başlar
   # durağan ekranda saniyede ~2 yeniden çizim: rapor başına 1 karenin gecikmesi ve atılma oranı ölçüm değil gürültüdür
+
+  taban   = son 10 sn'nin en küçük c2r_min değeri
+  fazla   = c2r_min − taban
+  # Ortalama gecikme ölçüt değildir: hotspot'ta her kare havadan iki kez geçer ve uyuyan radyoyu bekler; ortalama
+  # on milisaniyelerce oynar, ağda yer varken. En hızlı kare bile geç geliyorsa yolda gerçekten kuyruk vardır.
+  biriken = (fazla > 40 ms, bu ve önceki raporda) || fazla > 120 ms
 
 her 250 ms:
   congested = send_queue_delay > 50 ms
-           || (rapor var && c2r_avg eğimi > +15 ms/sn son 1 sn)
+           || (biriken && c2r_min önceki rapordan küçük değil)   # küçülen kuyruğa yeniden kesinti yapılmaz, artış bekler
            || frames_dropped_R > %5
   eğer congested ve son düşüşten ≥ 500 ms geçti:
       düşüş dizisinin ilk adımıysa: toparlanma = bitrate × 0.85
@@ -317,11 +323,11 @@ her 250 ms:
   değişim ≥ %5 ise PARAMETER_KEY_VIDEO_BITRATE uygula
 ```
 
-Bit hızı tek başına yetmezse S ön ayarı da değiştirebilir. Boyut değişirse geçiş yeni bir STREAM_CONFIG ve CONFIG ile bildirilir; yalnız bit hızı aralığı ve kare hızı değişirse (Android göndericide boyut oturum boyunca sabittir) yalnız STREAM_CONFIG gönderilir, akış kesilmez. Tel formatı değişmez:
+Bit hızı tek başına yetmezse S ön ayarı da değiştirebilir. Boyut değişirse geçiş yeni bir STREAM_CONFIG ve CONFIG ile bildirilir; yalnız bit hızı aralığı ve kare hızı değişirse (ekran yansıtmada gönderici boyutu ağ yüzünden değiştirmez) yalnız STREAM_CONFIG gönderilir, akış kesilmez. Tel formatı değişmez:
 
 ```
 bitrate ≤ floor × 1.05 iken 3 sn tıkanıklık sürerse:  bir alt ön ayar
-bitrate ≥ ceiling × 0.9 iken N sn kararlı kalırsa:    bir üst ön ayar (seçilen ön ayarı aşmaz)
+bitrate ≥ ceiling × 0.9 iken N sn kararlı kalırsa:    bir üst ön ayar (seçilen ön ayarı aşmaz; en alttan çıkarken N/6)
 N = 60 sn; yükseldikten sonra 30 sn içinde inerse N iki katına çıkar (en çok 480 sn)
 son geçişten sonra inmek için en az 5 sn, çıkmak için en az 15 sn
 elle verilen akış değerleri varsa geçiş yapılmaz
@@ -435,3 +441,4 @@ Bu bölüm her alıcı uygulaması için bağlayıcıdır. Pardus alıcısı ref
 - v1 (2026-11-05): tel formatı değişmedi. Alıcı davranışı yazıya geçirildi (§11); belge ile Pardus alıcısı arasındaki çelişkiler koda göre düzeltildi.
 - v1 (2026-11-10): tel formatı değişmedi. §7.6: 5'ten az kare taşıyan alıcı raporu tıkanıklık sayılmaz (durağan ekranda sahte tıkanıklık ve gereksiz kalite düşüşü oluyordu).
 - v1 (2026-11-10): geriye uyumlu ekleme, sürüm aynı. Kare bayrağı bit 3 ROTATED (§3) ve WELCOME `0x0E rotated_frames` (§7, §11): dikey kaynak yatay karede 90° çevrilip tam boyutta gönderilebilir, alıcı geri çevirir. Eski alıcı tag'i bildirmez, gönderici biti koymaz; eski gönderici tag'i yok sayar. Vektörler: `welcome_full`, `frame_video_rotated`.
+- v1 (2026-12-15): tel formatı değişmedi. §7.6: tıkanıklık ortalama gecikmenin eğiminden değil, `c2r_min` değerinin 10 sn'lik tabanın üstünde kalmasından anlaşılır (hotspot'taki radyo beklemesi tıkanıklık sayılıyordu).

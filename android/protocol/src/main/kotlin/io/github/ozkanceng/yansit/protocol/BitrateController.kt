@@ -5,10 +5,15 @@ import kotlin.math.min
 import kotlin.math.pow
 
 /**
- * AIMD bit hızı denetleyicisi (PROTOCOL.md §7.6). Saf mantık: zaman dışarıdan verilir, test edilebilir.
+ * AIMD bit rate controller (PROTOCOL.md §7.6). Pure logic: time comes from the caller.
  *
- * Tıkanıklık işaretleri: gönderici kuyruk gecikmesi, alıcı raporlarındaki yakalama→alım gecikmesinin
- * artış eğimi, alıcıda atılan kare oranı ve göndericinin kendi kare atma olayları.
+ * Signs of congestion: frames waiting or dropped at the sender, frames dropped at the receiver, and a standing queue
+ * on the way: even the fastest frame of a report took [Config.standingDelayUs] longer than the fastest of the last
+ * [Config.baselineWindowMs], twice in a row.
+ *
+ * The average delay is not one of them. On a phone hotspot every frame crosses the air twice and waits for radios that
+ * sleep or serve someone else, so the average jumps by tens of milliseconds while the link has plenty of room; taking
+ * that for congestion kept the rate at the floor and the text on the board soft.
  */
 public class BitrateController(private val config: Config) {
     public data class Config(
@@ -28,19 +33,25 @@ public class BitrateController(private val config: Config) {
         val decreaseHoldMs: Long = 500,
         val stableMsBeforeIncrease: Long = 2000,
         val queueDelayThresholdUs: Long = 50_000,
-        val delaySlopeThresholdUsPerSec: Long = 15_000,
-        val slopeWindowMs: Long = 1000,
+        /** A report's least capture→receive delay this far above the baseline, twice in a row, is a standing queue. */
+        val standingDelayUs: Long = 40_000,
+        /** This far above, one report is enough: the link has (almost) stopped. */
+        val severeDelayUs: Long = 120_000,
+        /** The baseline is the least delay of this window, so it follows a change of route. */
+        val baselineWindowMs: Long = 10_000,
         val dropRatioThreshold: Double = 0.05,
-        /** Absolute capture→receive delay above which bitrate stops growing (prevents bufferbloat plateau ramps). */
+        /** Least capture→receive delay of a report above which bitrate stops growing (prevents bufferbloat plateau ramps). */
         val highDelayHoldUs: Long = 160_000,
-        /** Absolute capture→receive delay above which bitrate gently backs off even if slope is flat. */
+        /** Least capture→receive delay of a report above which bitrate gently backs off even if it stays flat. */
         val highDelayDecreaseUs: Long = 240_000,
         /** RTT above this AND [rttSpikeFactor]× baseline signals link congestion (e.g. mobile hotspot contention). */
         val highRttThresholdUs: Long = 100_000,
         val rttSpikeFactor: Double = 2.0,
+        /** The least RTT of this many samples counts: one slow PONG is a sleeping radio, not a queue. */
+        val rttSamples: Int = 3,
         /**
          * A report with fewer frames says nothing about the link: a still screen is redrawn twice a second, and one
-         * late frame would read as a rising delay or a 100% drop.
+         * late frame would read as a standing queue or a 100% drop.
          */
         val minReportFrames: Long = IDLE_REPORT_FRAMES,
         /** Uygulanan değerden en az bu oranda farklıysa kodlayıcıya yeni değer verilir. */
@@ -49,12 +60,12 @@ public class BitrateController(private val config: Config) {
         init {
             require(minBps in 1..maxBps && initialBps in minBps..maxBps)
             require(decreaseFactor in 0.1..0.99 && mildDecreaseFactor in decreaseFactor..0.99)
-            require(increaseFactor in 1.0..1.5)
+            require(increaseFactor in 1.0..1.5 && rttSamples >= 1)
             require(recoveryIncreaseFactor in increaseFactor..1.5 && recoveryTargetRatio in 0.1..1.0)
         }
     }
 
-    private data class DelayPoint(val atMs: Long, val c2rAvgUs: Long)
+    private data class DelayPoint(val atMs: Long, val leastUs: Long)
 
     private var target: Double = config.initialBps.toDouble()
     private var applied: Long = config.initialBps
@@ -65,12 +76,16 @@ public class BitrateController(private val config: Config) {
     private var queueDelayUs: Long = 0
     private var pendingHardCongestion = false
     private var pendingMildCongestion = false
-    private var lastReportC2rUs: Long = 0
+    /** Least delay of the last report that counted, and how far it was above the baseline; 0 after a still screen. */
+    private var lastLeastUs: Long = 0
+    private var lastExcessUs: Long = 0
     private var lastReportAtMs: Long = Long.MIN_VALUE / 2
     private var baselineRttUs: Long? = null
+    private val recentRttUs = ArrayDeque<Long>()
     private var recoveryTarget: Double = 0.0
     private var falling = false
-    private val delayHistory = ArrayDeque<DelayPoint>()
+    /** Rising least delays of the last [Config.baselineWindowMs]; the first one is the baseline. */
+    private val baseline = ArrayDeque<DelayPoint>()
 
     /** Kodlayıcıya son uygulanan (ya da uygulanacak) bit hızı. */
     public val appliedBps: Long get() = applied
@@ -90,7 +105,7 @@ public class BitrateController(private val config: Config) {
         pendingHardCongestion = true
     }
 
-    /** PING/PONG RTT ölçümü: taban RTT'nin belirgin üstündeki sıçramalar yumuşak tıkanıklık sayılır. */
+    /** PING/PONG RTT: mild congestion once even the fastest of the last [Config.rttSamples] is far above the baseline. */
     public fun onRttSample(nowMs: Long, rttUs: Long) {
         if (rttUs <= 0) return
         val base = baselineRttUs
@@ -100,8 +115,12 @@ public class BitrateController(private val config: Config) {
             // Very slow upward drift so a permanent route change does not lock an obsolete baseline forever.
             baselineRttUs = (base * 0.99 + rttUs * 0.01).toLong()
         }
-        val ref = baselineRttUs ?: rttUs
-        if (rttUs >= config.highRttThresholdUs && (rttUs >= ref * config.rttSpikeFactor || rttUs >= config.highRttThresholdUs * 2.5)) {
+        recentRttUs.addLast(rttUs)
+        if (recentRttUs.size > config.rttSamples) recentRttUs.removeFirst()
+        if (recentRttUs.size < config.rttSamples) return
+        val least = recentRttUs.min()
+        val ref = baselineRttUs ?: least
+        if (least >= config.highRttThresholdUs && (least >= ref * config.rttSpikeFactor || least >= config.highRttThresholdUs * 2.5)) {
             pendingMildCongestion = true
             lastCongestionMs = max(lastCongestionMs, nowMs - config.stableMsBeforeIncrease / 2)
         }
@@ -109,31 +128,40 @@ public class BitrateController(private val config: Config) {
 
     public fun onReceiverReport(nowMs: Long, report: ControlMessage.ReceiverReport) {
         if (report.framesReceived < config.minReportFrames) {
-            // The delay trend starts again once the picture moves.
-            delayHistory.clear()
-            lastReportC2rUs = 0
+            // Two reports in a row must both come from a moving picture.
+            lastLeastUs = 0
+            lastExcessUs = 0
             return
         }
-        lastReportC2rUs = report.c2rAvgUs
-        lastReportAtMs = nowMs
-        delayHistory.addLast(DelayPoint(nowMs, report.c2rAvgUs))
-        while (delayHistory.size > 2 && nowMs - delayHistory[1].atMs >= config.slopeWindowMs) delayHistory.removeFirst()
-
-        val total = report.framesReceived
-        if (total > 0 && report.framesDropped.toDouble() / total > config.dropRatioThreshold) {
+        if (report.framesDropped.toDouble() / report.framesReceived > config.dropRatioThreshold) {
             pendingHardCongestion = true
         }
 
-        val oldest = delayHistory.first()
-        val dt = nowMs - oldest.atMs
-        if (dt >= config.slopeWindowMs / 2) {
-            val slopePerSec = (report.c2rAvgUs - oldest.c2rAvgUs) * 1000.0 / dt
-            if (slopePerSec > config.delaySlopeThresholdUsPerSec) pendingHardCongestion = true
-        }
+        val leastUs = report.c2rMinUs
+        while (baseline.isNotEmpty() && nowMs - baseline.first().atMs > config.baselineWindowMs) baseline.removeFirst()
+        while (baseline.isNotEmpty() && baseline.last().leastUs >= leastUs) baseline.removeLast()
+        baseline.addLast(DelayPoint(nowMs, leastUs))
 
-        if (report.c2rAvgUs >= config.highDelayDecreaseUs) {
-            pendingMildCongestion = true
+        val excessUs = leastUs - baseline.first().leastUs
+        val standing = excessUs > config.standingDelayUs && lastExcessUs > config.standingDelayUs
+        if (standing || excessUs > config.severeDelayUs) {
+            // A queue that already shrinks needs no further cut, only time: the last one was enough.
+            if (leastUs >= lastLeastUs) pendingHardCongestion = true else lastCongestionMs = max(lastCongestionMs, nowMs)
         }
+        if (leastUs >= config.highDelayDecreaseUs) pendingMildCongestion = true
+
+        lastLeastUs = leastUs
+        lastExcessUs = excessUs
+        lastReportAtMs = nowMs
+    }
+
+    /** How far even [report]'s fastest frame was above the usual delay; 0 without a baseline. Changes nothing here. */
+    public fun delayAboveBaselineUs(report: ControlMessage.ReceiverReport): Long =
+        max(0, report.c2rMinUs - (baseline.firstOrNull()?.leastUs ?: report.c2rMinUs))
+
+    /** No growth for [Config.stableMsBeforeIncrease] from now: the link is known to carry no more. */
+    public fun holdIncrease(nowMs: Long) {
+        lastCongestionMs = max(lastCongestionMs, nowMs)
     }
 
     /**
@@ -148,7 +176,7 @@ public class BitrateController(private val config: Config) {
         val hardCongested = pendingHardCongestion || queueDelayUs > config.queueDelayThresholdUs
         val mildCongested = pendingMildCongestion
         val reportFresh = nowMs - lastReportAtMs <= 1_500
-        val holdIncrease = reportFresh && lastReportC2rUs >= config.highDelayHoldUs
+        val holdIncrease = reportFresh && lastLeastUs >= config.highDelayHoldUs
         pendingHardCongestion = false
         pendingMildCongestion = false
 
@@ -195,12 +223,14 @@ public class BitrateController(private val config: Config) {
         queueDelayUs = 0
         pendingHardCongestion = false
         pendingMildCongestion = false
-        lastReportC2rUs = 0
+        lastLeastUs = 0
+        lastExcessUs = 0
         lastReportAtMs = Long.MIN_VALUE / 2
         baselineRttUs = null
+        recentRttUs.clear()
         recoveryTarget = 0.0
         falling = false
-        delayHistory.clear()
+        baseline.clear()
     }
 
     public companion object {

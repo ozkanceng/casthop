@@ -939,7 +939,8 @@ object MirrorController {
                 "CastHop", plan.width, plan.height, dpi, DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, null, null, main,
             ) ?: error("createVirtualDisplay")
             display = vd
-            val ceilingFps = currentPlan(service, s, settings.preset)?.fps ?: plan.fps
+            val ceilingFps = StreamPlanner.atFixedSize(plan, settings.preset, receiverDisplay(s), caps, settings.overrides)?.fps
+                ?: plan.fps
             encoder = ScreenSource(
                 caps = caps,
                 display = vd,
@@ -1080,54 +1081,30 @@ object MirrorController {
         }.onFailure { e -> Log.w(TAG, "registerNetworkCallback", e) }
     }
 
-    /** Kodlayıcı tekrar tekrar hata verirse önce alt ön ayar, hâlâ başarısızsa yazılım H.264 kodlayıcıya düşer. */
+    /** The encoder keeps failing: another encoder or a smaller frame ([StreamPlanner.fallback]). */
     private fun lowerPlan(current: StreamPlan): StreamPlan? {
         val (c, s) = synchronized(lock) { capture to session }
         if (c == null || s == null) return null
         if (c.camera != null) return null // the camera output size is fixed for the session
         val settings = AppSettings(c.service)
-        val active = c.preset ?: settings.preset
-        val next = active.lower
-        if (next != null) {
-            val plan = currentPlan(c.service, s, next)?.takeIf { it != current }
-            if (plan != null) {
-                synchronized(lock) {
-                    c.plan = plan
-                    c.preset = next
-                }
-                return plan
-            }
+        val (screenW, screenH) = currentDisplaySize(c.service)
+        val w = s.welcome
+        val (srcW, srcH) = FrameFit.planningSource(screenW, screenH, w.displayWidth, w.displayHeight)
+        val (preset, plan) = StreamPlanner.fallback(
+            srcW, srcH, current, c.preset ?: settings.preset, receiverDisplay(s), encodersFor(settings, w), settings.overrides,
+        ) ?: return null
+        Log.w(TAG, "${current.encoderName} başarısız, yedek: ${plan.encoderName} ${plan.width}x${plan.height}@${plan.fps}")
+        synchronized(lock) {
+            c.plan = plan
+            c.preset = preset
         }
-        // Donanım kodlayıcı en alt ön ayarda bile hata veriyorsa yazılım H.264 kodlayıcıya güvenli geri dönüş.
-        if (current.hardware) {
-            val swEncoders = AndroidEncoderCaps.h264Encoders().filterNot { it.hardware }
-            if (swEncoders.isNotEmpty()) {
-                val (screenW, screenH) = currentDisplaySize(c.service)
-                val w = s.welcome
-                val (srcW, srcH) = FrameFit.planningSource(screenW, screenH, w.displayWidth, w.displayHeight)
-                // ULTRA_LOW: a software encoder cannot keep up with the board's full resolution.
-                val swPlan = StreamPlanner.plan(
-                    srcW, srcH, Preset.ULTRA_LOW, ReceiverDisplay(w.displayWidth, w.displayHeight, w.displayRefresh),
-                    swEncoders, settings.overrides,
-                )
-                if (swPlan != null) {
-                    Log.w(TAG, "donanım kodlayıcı başarısız, yazılım kodlayıcıya geçiliyor: ${swPlan.encoderName}")
-                    synchronized(lock) {
-                        c.plan = swPlan
-                        c.preset = Preset.ULTRA_LOW
-                    }
-                    return swPlan
-                }
-            }
-        }
-        return null
+        return plan
     }
 
     /**
-     * Ağ koşullarına göre kalite basamağı değiştirir; seçilen ön ayarı aşmaz. Ekranda BEST ↔ BALANCED ↔ WEAK_NETWORK
-     * tahtanın kendi çözünürlüğünde kalır (metin net kalır): yalnız bit hızı ve kare hızı değişir, kodlayıcı sürer
-     * ([MirrorSession.retune]). Yalnız ULTRA_LOW daha küçük kare gönderir; `ScreenSource` taze kodlayıcı yüzeyini GL
-     * ile tam hedef boyutta çizdiği için bu boyut değişimi donanım kodlayıcılarda güvenle çalışır.
+     * Moves the session to the next preset as the network asks, never above the chosen one. The frame keeps the size
+     * and encoder it has ([StreamPlanner.atFixedSize]): only bit rate and frame rate change and the text stays as
+     * sharp as the board can show it ([MirrorSession.retune]).
      */
     @Synchronized
     private fun stepQuality(step: QualityStep): Boolean {
@@ -1139,17 +1116,17 @@ object MirrorController {
         val next = (if (step == QualityStep.DOWN) active.lower else active.higher) ?: return false
         if (next < settings.preset) return false
         val base = c.plan ?: return false
-        val plan = currentPlan(c.service, s, next)?.takeIf { it != base } ?: return false
+        // A software encoder is there because the hardware one failed; it cannot do 60 fps.
+        if (!base.hardware && next < Preset.WEAK_NETWORK) return false
+        val caps = encodersFor(settings, s.welcome).firstOrNull { it.name == base.encoderName } ?: return false
+        val plan = StreamPlanner.atFixedSize(base, next, receiverDisplay(s), caps, settings.overrides)
+            ?.takeIf { it != base } ?: return false
         Log.i(TAG, "kalite: $active → $next (${plan.width}x${plan.height}@${plan.fps}, ${plan.minBps}–${plan.maxBps} bps)")
         synchronized(lock) {
             c.plan = plan
             c.preset = next
         }
-        if (plan.width == base.width && plan.height == base.height && plan.encoderName == base.encoderName) {
-            s.retune(plan)
-        } else {
-            s.reconfigure(plan)
-        }
+        s.retune(plan)
         boardFingerprint?.let { BoardStore(c.service).savePreset(it, next.takeIf { p -> p != settings.preset }) }
         return true
     }

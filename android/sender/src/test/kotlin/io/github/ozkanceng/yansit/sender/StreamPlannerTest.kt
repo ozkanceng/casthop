@@ -73,11 +73,31 @@ class StreamPlannerTest {
     }
 
     @Test
-    fun theUpperScreenPresetsShareOneFrameSoAQualityStepKeepsTheEncoder() {
+    fun allScreenPresetsShareOneFrameSoAQualityStepKeepsTheEncoder() {
         val enc = FakeEncoder()
-        val sizes = listOf(Preset.BEST, Preset.BALANCED, Preset.WEAK_NETWORK)
-            .map { StreamPlanner.plan(2560, 1600, it, board1080, listOf(enc))!!.let { p -> p.width to p.height } }
-        assertEquals(listOf(1728 to 1072, 1728 to 1072, 1728 to 1072), sizes)
+        val sizes = Preset.entries.map { StreamPlanner.plan(2560, 1600, it, board1080, listOf(enc))!!.let { p -> p.width to p.height } }
+        assertEquals(setOf(1728 to 1072), sizes.toSet())
+    }
+
+    @Test
+    fun aFailingEncoderFallsBackToH264ThenASmallerFrameThenSoftware() {
+        val hevc = FakeEncoder(name = "c2.x.hevc.encoder", codec = Codec.H265)
+        val avc = FakeEncoder(name = "c2.x.avc.encoder")
+        val soft = FakeEncoder(name = "c2.android.avc.encoder", hardware = false)
+        val all = listOf(hevc, avc, soft)
+        val first = StreamPlanner.plan(2560, 1600, Preset.BEST, board1080, all)!!
+        assertEquals(hevc.name, first.encoderName)
+        val steps = generateSequence(Preset.BEST to first) { (preset, plan) ->
+            StreamPlanner.fallback(2560, 1600, plan, preset, board1080, all)
+        }.drop(1).map { (preset, plan) -> Triple(preset, plan.encoderName, plan.width) }.toList()
+        assertEquals(
+            listOf(
+                Triple(Preset.BEST, avc.name, 1728),
+                Triple(Preset.WEAK_NETWORK, avc.name, 1280),
+                Triple(Preset.ULTRA_LOW, soft.name, 1280),
+            ),
+            steps,
+        )
     }
 
     @Test
@@ -88,11 +108,11 @@ class StreamPlannerTest {
     }
 
     @Test
-    fun ultraLowPresetUses720p20FpsAnd400KbpsFloor() {
+    fun ultraLowPresetKeepsTheBoardsResolutionAt15FpsAndA400KbpsFloor() {
         val plan = StreamPlanner.plan(1920, 1080, Preset.ULTRA_LOW, board1080, listOf(FakeEncoder()))!!
-        assertEquals(20, plan.fps)
-        assertEquals(1280, plan.width)
-        assertEquals(720, plan.height)
+        assertEquals(15, plan.fps)
+        assertEquals(1920 to 1072, plan.width to plan.height)
+        assertTrue(plan.lastResort)
         assertEquals(1_200_000, plan.startBps)
         assertEquals(2_000_000, plan.maxBps)
         assertEquals(400_000, plan.minBps)
@@ -115,9 +135,13 @@ class StreamPlannerTest {
 
     @Test
     fun highFpsOnlyWhenResolutionStaysCloseToFull() {
-        // 60 fps'te 1552x960'a inebilen kodlayıcı: 30 fps boyutunun (1728) %75'inden büyük → 60 fps.
+        // 60 fps'te 1552x960'a inebilen kodlayıcı. Ekranda yazı hep net kalır: tam boyut, 30 fps.
         val enc45 = FakeEncoder(maxPixelsPerSec = 1920L * 1088 * 45)
-        val plan = StreamPlanner.plan(2560, 1600, Preset.BEST, board1080, listOf(enc45))!!
+        val screen = StreamPlanner.plan(2560, 1600, Preset.BEST, board1080, listOf(enc45))!!
+        assertEquals(1728 to 30, screen.width to screen.fps)
+
+        // Kamerada 30 fps boyutunun (1728) %75'inden büyük → 60 fps.
+        val plan = StreamPlanner.plan(2560, 1600, Preset.BEST, board1080, listOf(enc45), content = ContentKind.CAMERA)!!
         assertEquals(60, plan.fps)
         assertEquals(1552, plan.width)
         assertTrue(plan.width.toLong() * plan.height * 60 <= enc45.maxPixelsPerSec)
@@ -292,7 +316,10 @@ class PresetLadderTest {
     fun `a session starts where the network last settled but never above the chosen preset`() {
         assertEquals(Preset.BEST, Preset.start(Preset.BEST, null))
         assertEquals(Preset.WEAK_NETWORK, Preset.start(Preset.BEST, Preset.WEAK_NETWORK))
-        assertEquals(Preset.ULTRA_LOW, Preset.start(Preset.BEST, Preset.ULTRA_LOW))
+        // The last resort is for one lesson, not for the next; only the teacher's own choice starts there.
+        assertEquals(Preset.WEAK_NETWORK, Preset.start(Preset.BEST, Preset.ULTRA_LOW))
+        assertEquals(Preset.ULTRA_LOW, Preset.start(Preset.ULTRA_LOW, Preset.ULTRA_LOW))
+        assertEquals(Preset.ULTRA_LOW, Preset.start(Preset.ULTRA_LOW, null))
         assertEquals(Preset.BALANCED, Preset.start(Preset.BALANCED, Preset.BEST))
         assertEquals(Preset.WEAK_NETWORK, Preset.start(Preset.WEAK_NETWORK, Preset.BALANCED))
     }

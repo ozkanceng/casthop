@@ -917,8 +917,8 @@ struct SettingsView: View {
             SectionCard(title: "Picture quality", icon: "sparkles.tv") {
                 presetRow(.best, "Best quality", "1080p, 60 fps. 5 GHz Wi-Fi recommended.")
                 presetRow(.balanced, "Balanced", "Lower bitrate, smooth motion.")
-                presetRow(.weakNetwork, "Weak network", "720p, 30 fps for crowded or 2.4 GHz networks.")
-                presetRow(.ultraLow, "Very weak network / Hotspot", "540p, 24 fps. Smoothest choice on congested or slow mobile hotspots.")
+                presetRow(.weakNetwork, "Weak network", "Text stays sharp: the board's resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots.")
+                presetRow(.ultraLow, "Very weak network", "Text stays sharp: the board's resolution, 15 fps. Only when the link cannot carry even Weak network.")
                 Divider()
                 toggleRow("Play sound on the board",
                           "Video and app sounds play from the board's speakers. Some apps (e.g. calls, some video apps) do not allow their sound to be shared.",
