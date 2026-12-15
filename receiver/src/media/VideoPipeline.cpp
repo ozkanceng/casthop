@@ -195,8 +195,13 @@ void VideoPipeline::teardown() {
         m_pipeline = nullptr;
         m_appsrc = nullptr;
     }
+    // The streaming threads have stopped: frames still inside the pipeline never reach the sink
+    // (session total only, like the frames the sink skips).
     std::lock_guard lock(m_mutex);
-    m_inFlight.clear();
+    if (const std::uint32_t lost = m_inFlight.clear()) {
+        qCDebug(lcVideo) << "kare atıldı: boru hattı kapanırken içinde" << lost << "kare vardı";
+        m_totalDropped += lost;
+    }
 }
 
 bool VideoPipeline::build() {
@@ -570,7 +575,7 @@ void VideoPipeline::pushFrame(const FrameHeader& header, Bytes&& payload, std::u
         if (m_lastBufferPtsNs != 0 && ptsNs <= m_lastBufferPtsNs)
             ptsNs = m_lastBufferPtsNs + 1;
         m_lastBufferPtsNs = ptsNs;
-        m_inFlight.push_back(ptsNs);
+        m_inFlight.push(ptsNs);
         m_turns.record(ptsNs, header.isRotated());
     }
     if (header.isRotated())
@@ -594,6 +599,7 @@ void VideoPipeline::handleSinkProbe(GstPadProbeInfo* info) {
         const GstClockTime pts = GST_BUFFER_PTS(buf);
         std::optional<std::uint32_t> e2e;
         std::optional<bool> turned;
+        std::uint32_t lost = 0;
         {
             std::lock_guard lock(m_mutex);
             ++m_stats.framesRendered;
@@ -617,8 +623,10 @@ void VideoPipeline::handleSinkProbe(GstPadProbeInfo* info) {
                 }
             }
             if (GST_CLOCK_TIME_IS_VALID(pts)) {
-                while (!m_inFlight.empty() && m_inFlight.front() <= pts)
-                    m_inFlight.pop_front();
+                // Frames the sink skipped over were discarded in between (leaky render queue, decoder).
+                // Session total only: the report keeps them out, so a slow display does not lower the
+                // sender's bitrate (it treats drops as congestion).
+                lost = m_inFlight.reached(pts);
                 if (m_basePtsUs && m_offsetUs) {
                     const std::int64_t senderUs = std::int64_t(*m_basePtsUs + pts / 1000);
                     const std::int64_t c2d = std::int64_t(now) - (senderUs + *m_offsetUs);
@@ -628,6 +636,10 @@ void VideoPipeline::handleSinkProbe(GstPadProbeInfo* info) {
                     }
                 }
             }
+        }
+        if (lost) {
+            m_totalDropped += lost;
+            qCDebug(lcVideo) << "kare atıldı: çözücü/çizim yolunda" << lost << "kare kayboldu, pts" << pts;
         }
         if (e2e) {
             std::lock_guard lock(m_e2eMutex);

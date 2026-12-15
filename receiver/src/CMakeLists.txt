@@ -61,6 +61,7 @@ add_library(yansit_core STATIC
     common/Clock.h
     media/AudioPipeline.cpp
     media/AudioPipeline.h
+    media/InFlightFrames.h
     media/LatencyPattern.cpp
     media/LatencyPattern.h
     media/VideoFit.cpp

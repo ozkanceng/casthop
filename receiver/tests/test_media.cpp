@@ -1,6 +1,7 @@
 #include "common/Clock.h"
-#include "media/VideoPipeline.h"
+#include "media/InFlightFrames.h"
 #include "media/RotationTimeline.h"
+#include "media/VideoPipeline.h"
 
 #include <gst/gst.h>
 #include <gtest/gtest.h>
@@ -50,6 +51,38 @@ TEST(RotationTimeline, EachFrameShowsWithTheTurnItCameWith) {
     EXPECT_TRUE(t.at(3000));
     EXPECT_FALSE(t.at(4000));
     EXPECT_FALSE(t.at(5000));
+}
+
+// Every received frame is either drawn or counted as dropped, even when an element between appsrc and the
+// sink (the leaky render queue during a GL stall) discards it without a trace.
+TEST(InFlightFrames, FramesTheSinkSkippedCountAsLost) {
+    yansit::media::InFlightFrames f;
+    for (std::uint64_t pts : {1000, 2000, 3000, 4000, 5000})
+        f.push(pts);
+    EXPECT_EQ(f.reached(1000), 0u);
+    EXPECT_EQ(f.reached(4000), 2u); // 2000 and 3000 were leaked
+    EXPECT_EQ(f.size(), 1u);
+    EXPECT_EQ(f.reached(5000), 0u);
+    EXPECT_EQ(f.size(), 0u);
+}
+
+TEST(InFlightFrames, ARewrittenTimestampIsNotCountedTwice) {
+    yansit::media::InFlightFrames f;
+    f.push(1000);
+    f.push(2000);
+    EXPECT_EQ(f.reached(2500), 1u); // 2000 arrived as 2500: only 1000 is lost
+    EXPECT_EQ(f.reached(3000), 0u); // nothing tracked up to here
+}
+
+TEST(InFlightFrames, FramesLeftInAStoppedPipelineAreLost) {
+    yansit::media::InFlightFrames f;
+    f.push(1000);
+    f.push(2000);
+    f.push(3000);
+    EXPECT_EQ(f.reached(1000), 0u);
+    EXPECT_EQ(f.clear(), 2u);
+    EXPECT_EQ(f.size(), 0u);
+    EXPECT_EQ(f.clear(), 0u);
 }
 
 TEST(RotationTimeline, AFrameTheDecoderSkippedDoesNotLoseTheTurn) {

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "media/InFlightFrames.h"
 #include "media/RotationTimeline.h"
 #include "protocol/Frame.h"
 
@@ -69,6 +70,8 @@ public:
     struct Stats {
         std::uint32_t framesReceived = 0;
         std::uint32_t framesRendered = 0;
+        /// Dropped before the decoder (RECEIVER_REPORT); frames lost inside the pipeline are only in
+        /// totalDropped(), so they do not lower the sender's bitrate.
         std::uint32_t framesDropped = 0;
         std::uint64_t bytesReceived = 0;
         std::uint64_t c2rSumUs = 0;
@@ -115,7 +118,9 @@ public:
     QString decoderName() const { return QString::fromStdString(m_decoder.factory); }
     bool hardwareDecoding() const { return m_decoder.hardware; }
     std::uint32_t totalRendered() const { return m_totalRendered.load(); }
-    std::uint32_t totalDropped() const { return m_totalDropped; }
+    /// Frames dropped before the decoder plus frames lost inside the pipeline; with `totalRendered` it adds
+    /// up to `totalReceived` once the pipeline is stopped.
+    std::uint32_t totalDropped() const { return m_totalDropped.load(); }
     std::uint32_t totalReceived() const { return m_totalReceived; }
     /// A turned picture (FrameFlags::Rotated) reached the decoder in this session (stats file `video_rotated`).
     bool rotatedSeen() const { return m_rotatedSeen.load(); }
@@ -179,13 +184,13 @@ private:
     Stats m_stats;
     std::optional<std::uint64_t> m_basePtsUs; ///< oturumun ilk karesinin gönderici PTS'i
     std::optional<std::int64_t> m_offsetUs;
-    std::deque<std::uint64_t> m_inFlight; ///< appsrc'ye verilmiş, henüz sink'e ulaşmamış PTS'ler (ns)
+    InFlightFrames m_inFlight;            ///< appsrc'ye verilmiş, henüz sink'e ulaşmamış PTS'ler (ns)
     RotationTimeline m_turns;             ///< PTS (ns) → çevrili mi
     bool m_shownRotated = false;
     std::atomic<bool> m_rotatedSeen{false};
     std::atomic<std::uint32_t> m_totalRendered{0};
     std::atomic<bool> m_firstRendered{false};
-    std::uint32_t m_totalDropped = 0;
+    std::atomic<std::uint32_t> m_totalDropped{0}; ///< the streaming thread adds frames lost in the pipeline
     std::uint32_t m_totalReceived = 0;
     int m_width = 0;
     int m_height = 0;

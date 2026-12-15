@@ -431,8 +431,11 @@ void ReceiverService::refreshState() {
     // Oturum değişimi: yeni oturumda boru hattı sıfırdan başlar.
     const std::optional<Id16> current = s ? std::optional<Id16>(s->sessionId) : std::nullopt;
     if (current != m_sessionId) {
-        if (m_sessionId)
+        if (m_sessionId) {
+            // Stop first: frames still in the pipeline count as dropped, so drawn + dropped = received.
+            m_video->stop();
             finishSessionStats();
+        }
         m_sessionId = current;
         m_video->reset();
         m_audio->reset();
