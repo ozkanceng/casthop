@@ -1,3 +1,11 @@
+casthop (0.4.5) unstable; urgency=medium
+
+  * Release 0.4.5 (senders keep the text sharp on weak hotspot links: the
+    frame rate gives way, never the resolution; smaller frames when a scroll
+    starts; receiver counts frames lost in the render path as dropped).
+
+ -- CastHop Authors <casthop@users.noreply.github.com>  Wed, 16 Dec 2026 02:00:00 +0300
+
 casthop (0.4.4) unstable; urgency=medium
 
   * Release 0.4.4 (Android: remembered boards connect on the first tap

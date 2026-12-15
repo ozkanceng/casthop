@@ -4,6 +4,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
+## [0.4.5] - 2026-12-16
+
 ### Düzeltildi / Fixed
 - **Telefon hotspot'unda yazılar net kalır (Android, iPhone ve iPad):**
   - **Sahte tıkanıklık:** Hotspot'ta tablet ve tahta aynı telefona bağlıyken radyonun kısa beklemeleri ağ tıkanıklığı sanılıyor, hat boşken bile bit hızı en alta, kalite Çok zayıf ağa iniyordu. Tıkanıklık artık yalnız yolda gerçekten biriken kuyruktan anlaşılır (bir raporun en hızlı karesi de gecikiyorsa).
