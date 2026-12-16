@@ -110,6 +110,29 @@ public enum ConnectTarget: Sendable {
     case remembered(RememberedReceiver)
 }
 
+/// How long to keep trying to reach a receiver (mirrors Android `ConnectRetry`). A board's Wi-Fi asleep between lessons, a
+/// hotspot that was just turned on or a CastHop that is still starting often answers only after several seconds.
+///
+/// Only for attempts that ended before the receiver saw the PIN or QR token: these work once.
+enum ConnectRetry {
+    /// No answer at all: the receiver may still be waking up.
+    static let silentWindowMs = 60_000
+    /// A clear answer (port closed): the teacher has something to do and should hear it soon.
+    static let clearWindowMs = 15_000
+    private static let pause = 1_000
+
+    /// Pause before the next attempt, or nil when `failure` should be shown now.
+    static func pauseMs(after failure: MirrorFailure, elapsedMs: Int) -> Int? {
+        let window: Int
+        switch failure {
+        case .unreachable, .clientIsolation: window = silentWindowMs
+        case .refused: window = clearWindowMs
+        default: return nil
+        }
+        return elapsedMs + pause < window ? pause : nil
+    }
+}
+
 /// Finding the receiver and authenticating, with the failure already put in the teacher's terms.
 public enum ConnectFlow {
     private static let lookupTimeoutMs = 3500
@@ -266,13 +289,49 @@ public enum ConnectFlow {
         }
     }
 
-    /// `store` loses a pairing the receiver no longer knows.
+    private struct AttemptFailure: Error {
+        var failure: MirrorFailure
+        /// The receiver has not seen a one-time PIN or token, so the same attempt may go again.
+        var retryable = false
+    }
+
+    /// Tries again while the receiver cannot be reached (`ConnectRetry`); cancelling the task ends that. `store` loses a
+    /// pairing the receiver no longer knows.
     public static func open(target: ConnectTarget, device: DeviceInfo, requestPairing: Bool, store: SharedStore,
                             onPending: @escaping @Sendable (UInt32) -> Void = { _ in }) async -> Result<Session, MirrorFailure> {
+        let startUs = MonotonicClock.nowUs()
+        var current = target
+        while true {
+            switch await openOnce(target: current, device: device, requestPairing: requestPairing, store: store, onPending: onPending) {
+            case .success(let session): return .success(session)
+            case .failure(let attempt):
+                let elapsedMs = Int((MonotonicClock.nowUs() - startUs) / 1000)
+                guard attempt.retryable, !Task.isCancelled,
+                      let pauseMs = ConnectRetry.pauseMs(after: attempt.failure, elapsedMs: elapsedMs) else {
+                    return .failure(attempt.failure)
+                }
+                try? await Task.sleep(nanoseconds: UInt64(pauseMs) * 1_000_000)
+                if Task.isCancelled { return .failure(attempt.failure) }
+                // Bonjour may have stored a new address meanwhile.
+                if case .remembered(let r) = current,
+                   let fresh = store.receivers().first(where: { $0.fingerprint == r.fingerprint }) {
+                    current = .remembered(fresh)
+                }
+            }
+        }
+    }
+
+    private static func openOnce(target: ConnectTarget, device: DeviceInfo, requestPairing: Bool, store: SharedStore,
+                                 onPending: @escaping @Sendable (UInt32) -> Void) async -> Result<Session, AttemptFailure> {
+        func failed(_ failure: MirrorFailure, retryable: Bool = false) -> Result<Session, AttemptFailure> {
+            .failure(AttemptFailure(failure: failure, retryable: retryable))
+        }
+        var reusable = false
+        if case .remembered = target { reusable = true } // a pairing key can be sent again
         let link: EstablishedLink
         switch await establish(for: target, store: store) {
         case .success(let l): link = l
-        case .failure(let failure): return .failure(failure)
+        case .failure(let failure): return failed(failure, retryable: true)
         }
         let credentials: Credentials
         switch target {
@@ -280,16 +339,18 @@ public enum ConnectFlow {
         case .discovered(_, let pin), .manual(_, _, let pin): credentials = .pin(pin)
         case .remembered(let r): credentials = .paired(keyId: r.keyId, pairKey: r.pairKey)
         }
+        var sent = false
         do {
-            var outcome: HelloOutcome
-            if let connection = link.connection {
-                outcome = try await SenderClient.hello(connection: connection, endpoint: link.endpoint,
+            let connection: PinnedConnection
+            if let verified = link.connection {
+                connection = verified
+            } else {
+                connection = try await SenderClient.connect(to: link.endpoint)
+            }
+            sent = true
+            var outcome = try await SenderClient.hello(connection: connection, endpoint: link.endpoint,
                                                        credentials: credentials, device: device,
                                                        requestPairing: requestPairing, onPending: onPending)
-            } else {
-                outcome = try await SenderClient.hello(endpoint: link.endpoint, credentials: credentials, device: device,
-                                                       requestPairing: requestPairing, onPending: onPending)
-            }
 
             // If a scanned QR token rotated or was already spent on an already-remembered board whose TLS fingerprint
             // was just cryptographically verified, seamlessly fall back once to its stored pairing key.
@@ -319,25 +380,25 @@ public enum ConnectFlow {
                 }
                 return .success(session)
             case .rejected(let reason, _):
-                guard reason == RejectReason.authFailed else { return .failure(.from(rejectReason: reason)) }
+                guard reason == RejectReason.authFailed else { return failed(.from(rejectReason: reason)) }
                 switch target {
-                case .qr: return .failure(.authFailed)
-                case .discovered, .manual: return .failure(.wrongPin)
+                case .qr: return failed(.authFailed)
+                case .discovered, .manual: return failed(.wrongPin)
                 case .remembered(let r):
                     store.remove(fingerprint: r.fingerprint)
-                    return .failure(.receiverForgot)
+                    return failed(.receiverForgot)
                 }
             }
         } catch TransportError.fingerprintMismatch {
-            return .failure(.wrongReceiver)
+            return failed(.wrongReceiver)
         } catch TransportError.incompatibleReceiver {
-            return .failure(.incompatible)
+            return failed(.incompatible)
         } catch TransportError.malformed, ClientError.unexpectedMessage, ClientError.unsupportedVersion {
-            return .failure(.incompatible)
+            return failed(.incompatible)
         } catch ClientError.invalidPin {
-            return .failure(.wrongPin)
+            return failed(.wrongPin)
         } catch {
-            return .failure(.unreachable)
+            return failed(.unreachable, retryable: !sent || reusable)
         }
     }
 

@@ -329,7 +329,7 @@ object MirrorController {
         prevCanceller?.cancel()
         acquireConnectWifi()
         canceller.job = scope.launch {
-            val result = hello(
+            val result = helloWithRetry(
                 target = target,
                 canceller = canceller,
                 onStep = { step ->
@@ -366,7 +366,30 @@ object MirrorController {
 
     private sealed interface HelloResult {
         data class Ok(val session: Session) : HelloResult
-        data class Failed(val error: MirrorError, val detail: String? = null) : HelloResult
+        /** [retryable]: the board has not seen a one-time code or token, so the same attempt may go again. */
+        data class Failed(val error: MirrorError, val detail: String? = null, val retryable: Boolean = false) : HelloResult
+    }
+
+    /** [hello], again while the board cannot be reached ([ConnectRetry]). */
+    private fun helloWithRetry(
+        target: ConnectTarget,
+        canceller: AttemptCanceller,
+        onStep: (ConnectStep) -> Unit,
+        onPending: (Long) -> Unit,
+    ): HelloResult {
+        val startNs = System.nanoTime()
+        var current = target
+        while (true) {
+            val result = hello(current, canceller, onStep, onPending)
+            if (result !is HelloResult.Failed || !result.retryable || canceller.cancelled.get()) return result
+            val pauseMs = ConnectRetry.pauseMs(result.error, (System.nanoTime() - startNs) / 1_000_000) ?: return result
+            Log.i(TAG, "tahtaya ulaşılamadı (${result.error}), yeniden denenecek")
+            if (!sleepCancellable(pauseMs, canceller)) return result
+            // mDNS may have stored a new address meanwhile.
+            if (current is ConnectTarget.Remembered) {
+                BoardStore(appContext).find(current.board.fingerprint)?.let { current = ConnectTarget.Remembered(it) }
+            }
+        }
     }
 
     /**
@@ -547,7 +570,7 @@ object MirrorController {
                     else -> MirrorError.UNREACHABLE
                 }
                 Log.w(TAG, "TLS bağlantısı başarısız ($err): $detail", r.lastError)
-                return HelloResult.Failed(err, detail)
+                return HelloResult.Failed(err, detail, retryable = true)
             }
         }
 
@@ -584,7 +607,10 @@ object MirrorController {
             return HelloResult.Failed(MirrorError.INCOMPATIBLE, "$host:$port · protokol hatası")
         } catch (e: IOException) {
             Log.w(TAG, "HELLO bağlantı hatası", e)
-            return HelloResult.Failed(MirrorError.UNREACHABLE, "$host:$port · el sıkışma koptu")
+            // A pairing key can be sent again; a code or QR token may already be spent.
+            return HelloResult.Failed(
+                MirrorError.UNREACHABLE, "$host:$port · el sıkışma koptu", retryable = target is ConnectTarget.Remembered,
+            )
         }
 
         // QR token'ı 10 dk sınırında döndüyse veya harcandıysa, TLS parmak izi zaten doğrulanmış kayıtlı tahta için

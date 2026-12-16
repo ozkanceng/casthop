@@ -61,7 +61,9 @@ alıcıyı `casthop --pairing-file ~/yansit-pairing.json` ile başlatıp dosyada
 | 7 | Akış sürerken (önce bekleme ekranındaki 6 haneli kodu not edin) ikinci terminalde: `fake-sender --uri '…' --auth pin --pin 123456 --device-name 'Tablet B' --input test.h264` | Tahtada "Tablet B ekranını paylaşmak istiyor" diyaloğu, 20 sn geri sayım | ☐ |
 | 8 | Diyalogda **İzin ver** | Eski akış biter, yenisi görünür | ☐ |
 | 9 | 7'yi tekrarlayıp **Reddet** | Diyalog kapanır, eski akış sürer; ikinci gönderici `BUSY_DENIED` | ☐ |
-| 10 | Alıcı açıkken menüden ikinci kez açın | "Port 47800 kullanımda" uyarısı (çökme yok) | ☐ |
+| 10 | Alıcı açıkken menüden ikinci kez açın | Eski pencere kapanır, yenisi QR ve kodla açılır (uyarı yok); tablet bağlanabilir | ☐ |
+| 11 | CastHop açıkken yeni `.deb`'i kurun, menüden CastHop'u açın; **tahtayı yeniden başlatmadan** hatırlanan tabletle, QR ile ve kodla bağlanın | Üçü de ilk seferde bağlanır; pencerenin altında yeni sürüm numarası | ☐ |
+| 12 | Tahtanın Wi-Fi'ını kapatın, tablette hatırlanan tahtaya dokunun, 20 sn sonra Wi-Fi'ı açın (Android ve iPhone/iPad) | Tablet "Bağlanıyor"da bekler, hata göstermeden kendiliğinden bağlanır; Vazgeç hemen durdurur | ☐ |
 
 ### Eski Yansıt kurulumundan yükseltme
 

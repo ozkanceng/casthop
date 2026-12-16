@@ -390,12 +390,17 @@ public enum SenderClient {
     }
 
     private static func open(_ endpoint: ReceiverEndpoint) async throws -> ControlChannel {
+        ControlChannel(try await connect(to: endpoint))
+    }
+
+    /// Opens and verifies the TLS connection. Nothing secret has been sent when this fails.
+    static func connect(to endpoint: ReceiverEndpoint) async throws -> PinnedConnection {
         let pinned = try await PinnedTLS.connect(to: endpoint.endpoint, expected: endpoint.fingerprint, queue: queue)
         if let prefix = endpoint.fingerprintPrefix, !pinned.fingerprint.starts(with: prefix) {
             pinned.framed.abort()
             throw TransportError.fingerprintMismatch(expected: prefix, actual: pinned.fingerprint)
         }
-        return ControlChannel(pinned)
+        return pinned
     }
 
     private static func expectChallenge(_ channel: ControlChannel) async throws -> Challenge {

@@ -146,4 +146,59 @@ final class ConnectionReliabilityE2ETests: XCTestCase {
             XCTAssertNotNil(mismatch)
         }
     }
+
+    /// A board that starts answering some seconds after the first try: the teacher taps once and waits.
+    func testReceiverThatStartsLateIsStillReached() async throws {
+        let port = try freePort()
+        let (service, snap) = try startReceiver(port: port, name: "ETAP-Late")
+        let store = makeStore()
+        let dev = device(store)
+        let remembered: RememberedReceiver
+        switch await ConnectFlow.pair(target: .qr(try QrPayload.parse(snap.qrUri)), device: dev, store: store, nowMs: 1000) {
+        case .success(let r): remembered = r
+        case .failure(let f): return XCTFail("Pairing failed: \(f)")
+        }
+        service.shutdown()
+        try await Task.sleep(nanoseconds: 500_000_000)
+
+        let connecting = Task {
+            await ConnectFlow.open(target: .remembered(remembered), device: dev, requestPairing: false, store: store)
+        }
+        try await Task.sleep(nanoseconds: 5_000_000_000) // longer than one whole attempt on a closed port
+        service.start()
+        switch await connecting.value {
+        case .success(let s):
+            await s.control.sendAndWait(.bye(reason: ByeReason.userStop), timeoutMs: 250)
+            s.control.close()
+        case .failure(let f):
+            XCTFail("The late receiver was given up: \(f)")
+        }
+    }
+
+    func testCancellingStopsTheRetries() async throws {
+        let port = try freePort() // nobody listens
+        let store = makeStore()
+        let dev = device(store)
+        let startUs = MonotonicClock.nowUs()
+        let connecting = Task {
+            await ConnectFlow.open(target: .manual(host: "127.0.0.1", port: port, pin: "123456"), device: dev,
+                                   requestPairing: true, store: store)
+        }
+        try await Task.sleep(nanoseconds: 1_500_000_000)
+        connecting.cancel()
+        if case .success = await connecting.value { XCTFail("Nobody listens") }
+        XCTAssertLessThan(MonotonicClock.nowUs() - startUs, 8_000_000)
+    }
+
+    func testOnlyUnreachableReceiversAreTriedAgain() {
+        for failure in [MirrorFailure.unreachable, .clientIsolation] {
+            XCTAssertNotNil(ConnectRetry.pauseMs(after: failure, elapsedMs: 45_000), "\(failure)")
+            XCTAssertNil(ConnectRetry.pauseMs(after: failure, elapsedMs: ConnectRetry.silentWindowMs), "\(failure)")
+        }
+        XCTAssertNotNil(ConnectRetry.pauseMs(after: .refused, elapsedMs: 5_000))
+        XCTAssertNil(ConnectRetry.pauseMs(after: .refused, elapsedMs: ConnectRetry.clearWindowMs))
+        for failure in MirrorFailure.allCases where ![.unreachable, .clientIsolation, .refused].contains(failure) {
+            XCTAssertNil(ConnectRetry.pauseMs(after: failure, elapsedMs: 0), "\(failure)")
+        }
+    }
 }

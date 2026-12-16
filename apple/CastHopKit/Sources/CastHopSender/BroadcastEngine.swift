@@ -50,6 +50,7 @@ public final class BroadcastEngine: @unchecked Sendable {
     private var finished = false
     private var status = BroadcastStatus()
     private var stopRequested: UInt8?
+    private var connecting: Task<Void, Never>?
     private var stopFailure: MirrorFailure?
     private var pathMonitor: NWPathMonitor?
     private var sawInitialPath = false
@@ -98,7 +99,7 @@ public final class BroadcastEngine: @unchecked Sendable {
             let info = DeviceInfo(name: device.name, deviceId: store.deviceId, appVersion: device.appVersion,
                                   videoCodecs: caps.map(\.codec), audioCodecs: [Codec.aacLc], maxWidth: 3840, maxHeight: 2160,
                                   maxFps: 60)
-            Task {
+            connecting = Task {
                 let result = await ConnectFlow.open(target: .remembered(target), device: info, requestPairing: false, store: self.store) { [weak self] _ in
                     self?.queue.async { self?.publish { $0.phase = .waitingApproval } }
                 }
@@ -111,7 +112,7 @@ public final class BroadcastEngine: @unchecked Sendable {
         let session: Session
         switch result {
         case .failure(let failure):
-            finish(failure)
+            finish(stopRequested == nil ? failure : nil)
             return
         case .success(let s):
             session = s
@@ -339,6 +340,7 @@ public final class BroadcastEngine: @unchecked Sendable {
                 mirror.stop(byeReason: reason)
             } else {
                 stopRequested = reason
+                connecting?.cancel()
             }
         }
     }

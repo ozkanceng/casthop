@@ -4,6 +4,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
+### Düzeltildi / Fixed
+- **Tahtada CastHop güncellendikten sonra bağlantı kurulamaması (Pardus):** Güncelleme sırasında açık olan eski CastHop çalışmaya ve 47800 portunu tutmaya devam ediyordu; yanıt vermez hâle geldiyse tahta yeniden başlatılana dek ne hatırlanan ne de yeni tablet bağlanabiliyordu. Paket artık kurulurken açık kalan kopyayı kapatır (3 sn'de kapanmazsa sonlandırır). CastHop'u menüden yeniden açmak da "47800 numaralı port kullanımda" hatası vermek yerine eski kopyanın yerini alır; portu başka bir program tutuyorsa uyarı aynen gösterilir.
+- **Tahta geç yanıt verdiğinde bağlanma (Android, iPhone ve iPad):** Tahtaya ulaşılamadığında uygulama "Bağlanıyor" ekranında kendiliğinden yeniden dener: yanıt yoksa 60 sn, tahta açıkça "port kapalı" diyorsa 15 sn. Hatırlanan tahta, QR, kod ve IP aynı davranır; Vazgeç hemen durdurur. 0.4.5'te Android'in kod ve IP ekranları tek denemeden sonra hata veriyordu. Yanlış kod, ret ve farklı tahta yeniden denenmez; tek kullanımlık kod ve QR iki kez gönderilmez.
+
 ## [0.4.5] - 2026-12-16
 
 ### Düzeltildi / Fixed
