@@ -261,6 +261,7 @@ int runGui(int argc, char* argv[]) {
         gl = false;
     }
     opt->sinkMode = gl ? SinkMode::Gl : SinkMode::Cpu;
+    opt->replaceOtherCopy = true;
     if (!parser.isSet(o.name)) {
         opt->name = settings.boardName();
         opt->customName = settings.hasCustomBoardName();

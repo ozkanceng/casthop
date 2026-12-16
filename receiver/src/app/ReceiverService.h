@@ -79,6 +79,8 @@ public:
         std::uint16_t displayWidth = 1920;
         std::uint16_t displayHeight = 1080;
         std::uint8_t displayRefresh = 60;
+        /// The port is taken by an older copy of this program (left running by an update): close it and take over.
+        bool replaceOtherCopy = false;
         /** Göndericinin sesini tahtadan çal (PROTOCOL.md WELCOME audio_enabled). */
         bool audio = true;
     };

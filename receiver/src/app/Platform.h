@@ -3,6 +3,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <cstdint>
 #include <functional>
 
 class QObject;
@@ -25,6 +26,12 @@ QString gstPluginFile(const char* plugin);
 /// Where GStreamer plugins are looked up when GST_PLUGIN_SYSTEM_PATH_1_0 is not set.
 QStringList defaultGstPluginDirs();
 
+/// Closes the CastHop copy of this user that listens on `port`, also one that no longer answers. An update replaces the
+/// program on disk but not the running copy, which would keep the port until the board restarts. Returns whether the
+/// port was freed; other programs and other users' copies are left alone. Does nothing on Windows: the installer closes
+/// the running copy.
+bool closeOtherCopy(std::uint16_t port);
+
 /// Starts CastHop when the user logs in. `command` is the program to run.
 bool autostartEnabled();
 bool setAutostartEnabled(bool on, const QString& command);
@@ -39,6 +46,9 @@ inline constexpr char kDesktopId[] = "io.github.ozkanceng.casthop.receiver";
 void migrateLegacyEntries(const QString& command);
 
 #ifndef _WIN32
+/// closeOtherCopy() for programs with one of these file names; `patienceMs` is how long one may take to quit by itself.
+bool closeListener(std::uint16_t port, const QStringList& programs, int patienceMs);
+
 /// migrateLegacyEntries() with the XDG directories given: `dataHome` is the user's, `dataDirs` the system's.
 /// Returns whether anything changed.
 bool migrateLegacyEntries(const QString& dataHome, const QStringList& dataDirs, const QString& configHome,

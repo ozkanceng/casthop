@@ -48,8 +48,32 @@ clean_homes() {
     done </etc/passwd
 }
 
+# A copy that is open while the package is updated keeps running the old program and keeps port 47800: the new one could
+# not start, and no tablet could connect until the board was restarted. One that does not quit in 3 s is ended.
+copies() {
+    for dir in /proc/[0-9]*; do
+        [ "$(cat "$dir/comm" 2>/dev/null)" = casthop ] || continue
+        # The program's path, unreadable in some containers. A copy from somewhere else is not this package's.
+        case "$(readlink "$dir/exe" 2>/dev/null)" in
+        "" | /usr/bin/casthop | "/usr/bin/casthop (deleted)" | /usr/bin/casthop.dpkg-*) ;;
+        *) continue ;;
+        esac
+        grep -q "^State:[[:space:]]*Z" "$dir/status" 2>/dev/null || echo "${dir#/proc/}"
+    done
+}
+
+close_copies() {
+    for pid in $(copies); do kill "$pid" 2>/dev/null || true; done
+    for _ in 1 2 3 4 5 6; do
+        [ -n "$(copies)" ] || return 0
+        sleep 0.5
+    done
+    for pid in $(copies); do kill -9 "$pid" 2>/dev/null || true; done
+}
+
 if [ "$1" = "configure" ]; then
     clean_homes || true
+    close_copies || true
 fi
 
 #DEBHELPER#

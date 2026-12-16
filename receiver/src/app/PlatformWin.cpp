@@ -155,4 +155,6 @@ bool setAutostartEnabled(bool on, const QString& command) {
 
 void migrateLegacyEntries(const QString&) {}
 
+bool closeOtherCopy(std::uint16_t) { return false; }
+
 } // namespace yansit::platform

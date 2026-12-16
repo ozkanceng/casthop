@@ -1,6 +1,7 @@
 #include "app/ReceiverService.h"
 
 #include "app/NetInfo.h"
+#include "app/Platform.h"
 #include "common/Clock.h"
 #include "net/Connection.h"
 #include "net/MdnsPublisher.h"
@@ -181,7 +182,11 @@ bool ReceiverService::start() {
         return false;
     }
     m_server->onEncrypted = [this](QSslSocket* s) { accept(s); };
-    if (!m_server->listen(QHostAddress::AnyIPv4, m_options.port)) {
+    bool listening = m_server->listen(QHostAddress::AnyIPv4, m_options.port);
+    if (!listening && m_options.replaceOtherCopy && m_server->serverError() == QAbstractSocket::AddressInUseError &&
+        platform::closeOtherCopy(m_options.port))
+        listening = m_server->listen(QHostAddress::AnyIPv4, m_options.port);
+    if (!listening) {
         setError(tr("Port %1 is in use. Is another copy of CastHop already running?").arg(m_options.port));
         return false;
     }
