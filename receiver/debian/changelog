@@ -1,3 +1,11 @@
+casthop (0.4.6) unstable; urgency=high
+
+  * Release 0.4.6 (an update closes the copy of CastHop that is still open, so
+    tablets can connect without restarting the board; opening CastHop again
+    replaces an open or hung copy; senders keep trying a slow board).
+
+ -- CastHop Authors <casthop@users.noreply.github.com>  Wed, 16 Dec 2026 12:00:00 +0300
+
 casthop (0.4.5) unstable; urgency=medium
 
   * Release 0.4.5 (senders keep the text sharp on weak hotspot links: the

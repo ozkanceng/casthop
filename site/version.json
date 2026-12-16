@@ -1,28 +1,28 @@
 {
   "schema": 1,
-  "latest": "0.4.5",
+  "latest": "0.4.6",
   "publishedAt": "2026-12-16",
   "releaseUrl": "https://github.com/ozkanceng/casthop/releases/latest",
   "siteUrl": "https://ozkanceng.github.io/casthop/",
   "notes": {
-    "tr": "Telefon hotspot'unda ve zayıf ağda yazılar net kalır: çözünürlük düşmez, ekran durunca yazı hızla keskinleşir. Android'de kaydırma daha akıcı başlar, kodla bağlanırken sonsuz yeniden deneme düzeltildi.",
-    "en": "Text stays sharp over phone hotspots and weak networks: the resolution no longer drops, and text sharpens quickly when the screen stops. On Android, scrolling starts more smoothly and the endless retry when connecting with a code is fixed."
+    "tr": "Tahtada CastHop güncellendikten sonra bağlantı kurulamaması düzeltildi. Tahta geç yanıt verdiğinde uygulama hata göstermek yerine kendiliğinden yeniden dener.",
+    "en": "Fixed boards that could not be reached after CastHop was updated on them. When a board is slow to answer, the app now keeps trying by itself instead of showing an error."
   },
   "channels": {
     "pardus": {
-      "version": "0.4.5",
+      "version": "0.4.6",
       "url": "https://ozkanceng.github.io/casthop/#board"
     },
     "windows": {
-      "version": "0.4.5",
+      "version": "0.4.6",
       "url": "https://github.com/ozkanceng/casthop/releases/latest/download/casthop-setup-x86_64.exe"
     },
     "macos": {
-      "version": "0.4.5",
+      "version": "0.4.6",
       "url": "https://github.com/ozkanceng/casthop/releases/latest/download/casthop-mac.dmg"
     },
     "androidApk": {
-      "version": "0.4.5",
+      "version": "0.4.6",
       "url": "https://github.com/ozkanceng/casthop/releases/latest"
     },
     "androidPlay": {
@@ -30,7 +30,7 @@
       "url": "https://play.google.com/store/apps/details?id=com.sorumatik.casthop"
     },
     "androidTv": {
-      "version": "0.4.5",
+      "version": "0.4.6",
       "url": "https://github.com/ozkanceng/casthop/releases/latest"
     }
   }
