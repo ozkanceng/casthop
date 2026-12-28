@@ -31,6 +31,9 @@ Item {
 
     GstGLQt6VideoItem {
         id: video
+        // Without input: a touch that reaches this item while no pipeline is running (after a lost connection) leaves
+        // its mutex locked in GStreamer 1.22 (Qt6GLVideoItem::touchEvent), and the next frame freezes the window.
+        enabled: false
         // Centered (the turned item turns about its center); pixel-exact frames on whole device pixels.
         x: root.pixelExact ? Math.floor((root.width * root.dpr - root.receiver.videoWidth) / 2) / root.dpr
                            : (root.width - width) / 2

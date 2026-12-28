@@ -53,6 +53,10 @@ ApplicationWindow {
         Connections {
             target: window.receiver
             function onRendererChanged() { videoLoader.load() }
+            function onVideoItemStuck() {
+                videoLoader.source = "" // the same source again would keep the item
+                videoLoader.load()
+            }
         }
         Binding {
             target: videoLoader.item
@@ -80,6 +84,8 @@ ApplicationWindow {
         anchors.fill: parent
         visible: window.showingVideo
         receiver: window.receiver
+        fullScreen: window.visibility === Window.FullScreen
+        onExitFullScreenRequested: window.visibility = Window.Windowed
         onScreenshotRequested: {
             const path = window.screenshots.save(window)
             streamOverlay.showToast(path !== "" ? qsTr("Screenshot saved: %1").arg(path) : qsTr("Screenshot could not be saved"))

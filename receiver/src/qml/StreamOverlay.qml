@@ -3,13 +3,16 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Yansit
 
-// Yansıtma sırasında videonun üstü: dokununca bilgi çubuğu ve "Durdur", duraklatma ve yeniden bağlanma bildirimi.
+// Yansıtma sırasında videonun üstü: dokununca bilgi çubuğu ve "Durdur", duraklatma bildirimi, kopma ekranı.
 Item {
     id: root
 
     required property QtObject receiver
 
+    property bool fullScreen: false
+
     signal screenshotRequested
+    signal exitFullScreenRequested
 
     function showToast(message) {
         toastText.text = message
@@ -133,26 +136,34 @@ Item {
         }
     }
 
-    // Duraklatma / yeniden bağlanma bildirimi: son kare arkada kalır.
+    // Duraklatma bildirimi: son kare arkada kalır.
     Rectangle {
         anchors.centerIn: parent
-        visible: root.state === "paused" || root.state === "reconnecting"
+        visible: root.state === "paused"
         width: noticeText.implicitWidth + Theme.space4 * 2
         height: noticeText.implicitHeight + Theme.space3 * 2
         radius: Theme.radius
         color: Theme.scrim
         border.width: 1
-        border.color: root.state === "paused" ? Theme.border : Theme.warning
+        border.color: Theme.border
 
         Text {
             id: noticeText
             anchors.centerIn: parent
-            text: root.state === "paused" ? qsTr("Mirroring paused") : qsTr("Connection lost, reconnecting…")
-            color: root.state === "paused" ? Theme.text : Theme.warning
+            text: qsTr("Mirroring paused")
+            color: Theme.text
             font.family: Theme.fontFamily
             font.pixelSize: Theme.fontTitle
             font.weight: Font.DemiBold
         }
+    }
+
+    ReconnectScreen {
+        anchors.fill: parent
+        visible: root.state === "reconnecting"
+        receiver: root.receiver
+        fullScreen: root.fullScreen
+        onExitFullScreenRequested: root.exitFullScreenRequested()
     }
 
     // Kısa bildirim (ör. ekran görüntüsü kaydedildi).

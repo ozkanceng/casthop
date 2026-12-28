@@ -424,6 +424,10 @@ Bu bölüm her alıcı uygulaması için bağlayıcıdır. Pardus alıcısı ref
 
 **RESUME.** Pencere dolmamışsa ve kanıt doğruysa kabul edilir. Eski CONTROL hâlâ açık olabilir, çünkü S kopmayı R'den önce fark etmiş olabilir: R eski CONTROL ve tüm medya bağlantılarını kapatır, yeni `attach_key` ve `resume_token` üretir.
 
+**Tahtadan bitirme.** R'de kullanıcının bitirdiği oturum 60 sn hatırlanır. Bu sürede geçerli kanıtla RESUME gelirse, ya da BYE'ın ulaşmadığı düşünülüyorsa (CONTROL yok veya 2,5 sn'den uzun süredir sessiz) aynı `device_id` eşleştirme anahtarıyla ilk kez HELLO gönderirse R `WELCOME` ve hemen ardından `BYE(USER_STOP)` gönderip kapatır. REJECT kullanılmaz: S bunu bağlantı kaybı sayıp eşleştirmeyle yeni oturum açardı. Aynı cihazın sonraki HELLO'su olağan biçimde kabul edilir.
+
+**Görüntü bağlantısı kaybı.** CONTROL yaşarken VIDEO bağlantısı 3 sn yoksa R bunu kopma olarak gösterir; 10 sn daha gelmezse `BYE(TIMEOUT)` ile oturumu bitirir. Ölçüt bağlantıdır, kare gelmemesi değildir.
+
 **Görüntü.** Çözücü önünde 4'ten çok kare 250 ms boyunca birikirse kareler IDR'ye kadar atılır ve `KEYFRAME_REQUEST(BACKLOG_DROPPED)` gönderilir. Her durumda aşılmayan sınır 30 karedir; ilk kare çizilene kadar bu sınır 120'dir. H.265 yalnız donanım çözücü varsa WELCOME'da bildirilir.
 
 **Döndürülmüş kare.** `rotated_frames` bildiren R, ROTATED bayraklı karenin resmini 90° saat yönünün tersine çevirip gösterir; en-boy oranı çevrilmiş boyutla (genişlik ↔ yükseklik) korunur. Bayrak kareden kareye değişebilir ve araya CONFIG ya da IDR girmez: R çevirmeyi, o kare ekrana çıktığı anda uygular. Bayrağın etkisi STREAM_CONFIG `rotation_deg` ile toplanmaz; `rotation_deg` bilgi amaçlıdır. `rotated_frames` bildirmeyen R'ye S bu biti koymaz; bit gelirse yok sayılır (§3).

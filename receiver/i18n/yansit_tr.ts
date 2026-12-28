@@ -36,6 +36,25 @@
     </message>
 </context>
 <context>
+    <name>ReconnectScreen</name>
+    <message>
+        <source>Connection lost</source>
+        <translation>Bağlantı koptu</translation>
+    </message>
+    <message>
+        <source>Waiting for %1 to come back. The QR code opens in %2 s.</source>
+        <translation>%1 bekleniyor. %2 sn sonra QR kodu açılır.</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Tam ekrandan çık</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Bitir</translation>
+    </message>
+</context>
+<context>
     <name>SettingsPanel</name>
     <message>
         <source>Compatible picture mode (if the screen stays black; turning it off needs a restart)</source>
@@ -147,10 +166,6 @@
     <message>
         <source>Mirroring paused</source>
         <translation>Yansıtma duraklatıldı</translation>
-    </message>
-    <message>
-        <source>Connection lost, reconnecting…</source>
-        <translation>Bağlantı koptu, yeniden bağlanılıyor…</translation>
     </message>
     <message>
         <source>Screenshot</source>

@@ -3,6 +3,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 
@@ -16,6 +17,9 @@ void prepareRuntime();
 
 /// For --headless: makes log output and Ctrl-C work when started from a console.
 void attachParentConsole();
+
+/// The program has ended this long after it was asked to, also when something in it hangs.
+inline constexpr std::chrono::milliseconds kQuitPatience{3000};
 
 /// Calls `quit` once, on the thread of `context`, when the system asks the process to end.
 void onQuitRequested(QObject* context, std::function<void()> quit);

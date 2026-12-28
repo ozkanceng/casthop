@@ -52,6 +52,8 @@ class ReceiverService : public QObject {
     Q_PROPERTY(QString pin READ pin NOTIFY credentialsChanged)
     Q_PROPERTY(QStringList addresses READ addresses NOTIFY credentialsChanged)
     Q_PROPERTY(QString senderName READ senderName NOTIFY stateChanged)
+    /// While reconnecting: seconds until the session ends and the QR screen returns.
+    Q_PROPERTY(int reconnectSecondsLeft READ reconnectSecondsLeft NOTIFY reconnectSecondsLeftChanged)
     Q_PROPERTY(QString pendingSenderName READ pendingSenderName NOTIFY pendingChanged)
     Q_PROPERTY(int pendingTimeoutMs READ pendingTimeoutMs NOTIFY pendingChanged)
     Q_PROPERTY(QString renderer READ renderer NOTIFY rendererChanged)
@@ -90,7 +92,7 @@ public:
 
     /// Kimliği yükler ve dinlemeye başlar. Başarısızsa errorMessage dolar.
     bool start();
-    /// Etkin oturuma BYE(RECEIVER_CLOSING) gönderir ve bağlantıları kapatır.
+    /// Etkin oturuma BYE(RECEIVER_CLOSING) gönderir ve bağlantıları kapatır. Returns after about a second at the latest.
     void shutdown();
 
     State state() const { return m_state; }
@@ -104,6 +106,7 @@ public:
     QString pin() const;
     QStringList addresses() const { return m_addresses; }
     QString senderName() const;
+    int reconnectSecondsLeft() const { return m_reconnectSecondsLeft; }
     QString pendingSenderName() const;
     int pendingTimeoutMs() const { return int(m_options.approvalTimeout.count()); }
     /// "gl", "cpu" or "" when headless.
@@ -136,6 +139,9 @@ public:
 signals:
     void stateChanged();
     void rendererChanged();
+    void reconnectSecondsLeftChanged();
+    /// The video item can no longer be used; the view creates a new one.
+    void videoItemStuck();
     void credentialsChanged();
     void pendingChanged();
     void errorChanged();
@@ -182,6 +188,7 @@ private:
     QTimer m_reportTimer;
 
     State m_state = State::Starting;
+    int m_reconnectSecondsLeft = 0;
     QString m_error;
     QString m_qrUri;
     QStringList m_addresses;

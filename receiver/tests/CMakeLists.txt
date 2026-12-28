@@ -10,6 +10,7 @@ endif()
 
 add_executable(yansit_tests
     test_address_selection.cpp
+    test_closing.cpp
     test_frame_parser.cpp
     test_identity.cpp
     test_latency_pattern.cpp

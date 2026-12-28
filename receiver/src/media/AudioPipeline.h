@@ -1,13 +1,17 @@
 #pragma once
 
+#include "media/CallbackLink.h"
+#include "media/PipelineCloser.h"
 #include "protocol/Frame.h"
 
 #include <QObject>
 #include <QTimer>
 
 #include <atomic>
+#include <chrono>
 #include <deque>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <optional>
 
@@ -48,7 +52,10 @@ public:
     static bool aacAvailable(SinkMode mode);
 
     void reset();
+    /// Ends the pipeline; it closes in the background (`PipelineCloser`).
     void stop();
+    /// For the end of the program: waits until `deadline` for the background closing.
+    void waitClosed(std::chrono::steady_clock::time_point deadline) { m_closer.waitUntil(deadline); }
     void setClockOffset(std::optional<std::int64_t> offsetUs);
     /**
      * Video gecikmesine göre çağrılır. Asıl hedef = max(görüntü gecikmesi, sesin kendi varış gecikmesinin p95'i
@@ -72,11 +79,15 @@ public:
 private:
     bool build(std::uint8_t codec, const protocol::Bytes& config);
     void teardown();
+    void onClosed();
     void pollBus();
 
     SinkMode m_mode;
     GstElement* m_pipeline = nullptr;
     GstElement* m_appsrc = nullptr;
+    std::shared_ptr<CallbackLink<AudioPipeline>> m_link; ///< what the streaming threads of m_pipeline hold
+    PipelineCloser m_closer{QStringLiteral("ses boru hattı")};
+    bool m_buildWhenClosed = false; ///< the previous pipeline still had the sound device when this one was asked for
     QTimer m_busTimer;
     std::uint8_t m_codec = 0;
     protocol::Bytes m_config;

@@ -49,6 +49,9 @@ public:
     void setRole(Role role);
     QString peer() const { return m_peer; }
 
+    /// Time since the last message on a CONTROL connection. The sender sends a PING every second.
+    int silentMs() const { return m_role == Role::Control ? kControlSilenceTimeoutMs - m_deadline.remainingTime() : 0; }
+
     void sendControl(const protocol::ControlMessage& msg);
     /// Bekleyen yazmaları gönderip kapatır (en geç 2 sn).
     void closeGracefully();

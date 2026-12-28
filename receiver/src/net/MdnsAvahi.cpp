@@ -14,20 +14,23 @@ Q_LOGGING_CATEGORY(lcMdns, "yansit.mdns")
 
 namespace yansit::net {
 
-class MdnsPublisher::Impl {
+namespace {
+
+/// Used on the thread of `MdnsPublisher` only.
+class AvahiBackend final : public MdnsBackend {
 public:
-    ~Impl() { stop(); }
+    ~AvahiBackend() override { stop(); }
 
     void publish(const std::string& name, std::uint16_t port, const protocol::Key32& fingerprint,
-                 const std::vector<std::string>& hosts);
-    void stop();
+                 const std::vector<std::string>& hosts) override;
+    void stop() override;
 
 private:
     static void clientCallback(AvahiClient* c, AvahiClientState state, void* self) {
-        static_cast<Impl*>(self)->onClientState(c, int(state));
+        static_cast<AvahiBackend*>(self)->onClientState(c, int(state));
     }
     static void groupCallback(AvahiEntryGroup* g, AvahiEntryGroupState state, void* self) {
-        static_cast<Impl*>(self)->onGroupState(g, int(state));
+        static_cast<AvahiBackend*>(self)->onGroupState(g, int(state));
     }
 
     // Avahi geri çağrıları (Avahi iş parçacığında, kilit altında çağrılır).
@@ -46,18 +49,7 @@ private:
     bool m_failed = false;
 };
 
-MdnsPublisher::MdnsPublisher() : m_impl(std::make_unique<Impl>()) {}
-
-MdnsPublisher::~MdnsPublisher() = default;
-
-void MdnsPublisher::publish(const std::string& name, std::uint16_t port, const protocol::Key32& fingerprint,
-                            const std::vector<std::string>& hosts) {
-    m_impl->publish(name, port, fingerprint, hosts);
-}
-
-void MdnsPublisher::stop() { m_impl->stop(); }
-
-bool MdnsPublisher::Impl::reconnectClient() {
+bool AvahiBackend::reconnectClient() {
     if (!m_poll)
         return false;
     if (m_group) {
@@ -79,8 +71,8 @@ bool MdnsPublisher::Impl::reconnectClient() {
     return true;
 }
 
-void MdnsPublisher::Impl::publish(const std::string& name, std::uint16_t port, const protocol::Key32& fingerprint,
-                                  const std::vector<std::string>& hosts) {
+void AvahiBackend::publish(const std::string& name, std::uint16_t port, const protocol::Key32& fingerprint,
+                           const std::vector<std::string>& hosts) {
     if (!m_poll) {
         m_poll = avahi_threaded_poll_new();
         if (!m_poll) {
@@ -121,7 +113,7 @@ void MdnsPublisher::Impl::publish(const std::string& name, std::uint16_t port, c
     avahi_threaded_poll_unlock(m_poll);
 }
 
-void MdnsPublisher::Impl::stop() {
+void AvahiBackend::stop() {
     if (!m_poll)
         return;
     avahi_threaded_poll_stop(m_poll);
@@ -136,7 +128,7 @@ void MdnsPublisher::Impl::stop() {
     m_poll = nullptr;
 }
 
-void MdnsPublisher::Impl::registerService(AvahiClient* client) {
+void AvahiBackend::registerService(AvahiClient* client) {
     if (!m_wanted)
         return;
     if (!m_group) {
@@ -172,7 +164,7 @@ void MdnsPublisher::Impl::registerService(AvahiClient* client) {
         qCWarning(lcMdns) << "yayın başlatılamadı:" << avahi_strerror(rc);
 }
 
-void MdnsPublisher::Impl::onClientState(AvahiClient* client, int state) {
+void AvahiBackend::onClientState(AvahiClient* client, int state) {
     switch (AvahiClientState(state)) {
     case AVAHI_CLIENT_S_RUNNING:
         registerService(client);
@@ -198,7 +190,7 @@ void MdnsPublisher::Impl::onClientState(AvahiClient* client, int state) {
     }
 }
 
-void MdnsPublisher::Impl::onGroupState(AvahiEntryGroup* group, int state) {
+void AvahiBackend::onGroupState(AvahiEntryGroup* group, int state) {
     switch (AvahiEntryGroupState(state)) {
     case AVAHI_ENTRY_GROUP_ESTABLISHED:
         qCInfo(lcMdns) << "mDNS yayını:" << QString::fromStdString(m_instance) << kMdnsServiceType << m_port;
@@ -220,5 +212,9 @@ void MdnsPublisher::Impl::onGroupState(AvahiEntryGroup* group, int state) {
         break;
     }
 }
+
+} // namespace
+
+std::unique_ptr<MdnsBackend> makeMdnsBackend() { return std::make_unique<AvahiBackend>(); }
 
 } // namespace yansit::net

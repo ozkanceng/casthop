@@ -1,5 +1,7 @@
 #include "app/Platform.h"
 
+#include "common/Exit.h"
+
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -9,6 +11,7 @@
 #include <QSocketNotifier>
 #include <QStandardPaths>
 
+#include <cerrno>
 #include <chrono>
 #include <csignal>
 #include <filesystem>
@@ -25,10 +28,12 @@ namespace yansit::platform {
 namespace {
 
 int g_signalPipe[2] = {-1, -1};
+int g_deadlinePipe[2] = {-1, -1};
 
 void onSignal(int) {
     const char c = 1;
-    [[maybe_unused]] const auto n = ::write(g_signalPipe[1], &c, 1);
+    [[maybe_unused]] auto n = ::write(g_signalPipe[1], &c, 1);
+    n = ::write(g_deadlinePipe[1], &c, 1);
 }
 
 const QString kLegacyEntry = QStringLiteral("io.github.ozkanceng.yansit.receiver.desktop");
@@ -159,8 +164,15 @@ void attachParentConsole() {}
 
 void onQuitRequested(QObject* context, std::function<void()> quit) {
     // SIGINT/SIGTERM through a self-pipe: only async-signal-safe calls run in the handler.
-    if (::pipe(g_signalPipe) != 0)
+    if (::pipe(g_signalPipe) != 0 || ::pipe(g_deadlinePipe) != 0)
         return;
+    // The process also ends when the interface thread hangs and never gets to `quit`.
+    std::thread([] {
+        char c;
+        while (::read(g_deadlinePipe[0], &c, 1) < 0 && errno == EINTR) {
+        }
+        exitAtLatest(kQuitPatience);
+    }).detach();
     auto* notifier = new QSocketNotifier(g_signalPipe[0], QSocketNotifier::Read, context);
     QObject::connect(notifier, &QSocketNotifier::activated, context, [notifier, quit = std::move(quit)] {
         char c;

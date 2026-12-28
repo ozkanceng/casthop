@@ -1,4 +1,5 @@
 #include "app/DiagnosticLog.h"
+#include "app/HangWatch.h"
 #include "app/Platform.h"
 #include "app/QrImageProvider.h"
 #include "app/RenderCheck.h"
@@ -6,6 +7,7 @@
 #include "app/ReceiverSettings.h"
 #include "app/ScreenshotTool.h"
 #include "app/UpdateChecker.h"
+#include "common/Exit.h"
 #include "media/CpuVideoItem.h"
 #include "media/VideoPipeline.h"
 #include "protocol/Control.h"
@@ -46,9 +48,14 @@ using SinkMode = yansit::media::VideoPipeline::SinkMode;
 
 namespace {
 
-/// A signal or console event sends BYE and closes down in order.
-void installQuitOnSignal(ReceiverService& service) {
+/// However the program ends, it sends BYE, closes down in order and is gone in time.
+void installQuit(ReceiverService& service) {
+    QObject::connect(qApp, &QCoreApplication::aboutToQuit, &service, [&service] {
+        yansit::exitAtLatest(yansit::platform::kQuitPatience);
+        service.shutdown();
+    });
     yansit::platform::onQuitRequested(&service, [&service] {
+        yansit::exitAtLatest(yansit::platform::kQuitPatience);
         service.shutdown();
         // Kapanış çerçevelerinin gönderilmesi için kısa süre tanı.
         QTimer::singleShot(300, qApp, &QCoreApplication::quit);
@@ -184,8 +191,7 @@ int runHeadless(int argc, char* argv[]) {
     ReceiverService service(*opt);
     if (!service.start())
         return 1;
-    installQuitOnSignal(service);
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &service, &ReceiverService::shutdown);
+    installQuit(service);
     return QCoreApplication::exec();
 }
 
@@ -285,8 +291,7 @@ int runGui(int argc, char* argv[]) {
         QGuiApplication::installTranslator(&translator);
 
     ReceiverService service(*opt);
-    installQuitOnSignal(service);
-    QObject::connect(&app, &QCoreApplication::aboutToQuit, &service, &ReceiverService::shutdown);
+    installQuit(service);
     QObject::connect(&settings, &yansit::ReceiverSettings::changed, &service, [&] {
         if (!parser.isSet(o.name) && settings.hasCustomBoardName())
             service.setReceiverName(settings.boardName());
@@ -341,8 +346,11 @@ int runGui(int argc, char* argv[]) {
     // Otomatik testlerde (--exit-after / --pairing-file) dış ağ isteği yapılmaz; normal açılışta 3 sn sonra denetle.
     if (!parser.isSet(o.exitAfter) && !parser.isSet(o.pairingFile))
         QTimer::singleShot(3000, &updater, &yansit::UpdateChecker::checkIfDue);
+    const yansit::HangWatch hangWatch;
     const int rc = QGuiApplication::exec();
     renderCheck.reset();
+    if (yansit::strayThreads() > 0)
+        yansit::exitNow(rc); // a pipeline did not close: it may hold the GL context the window is about to destroy
 
     // Pencere ve sahne grafiği kaynakları (QR dokusu, görüntü önbelleği) deleteLater ile bırakılır;
     // olay döngüsü bittikten sonra bekleyen silmeleri işleyerek düzgün kapan.
@@ -357,6 +365,9 @@ int main(int argc, char* argv[]) {
     yansit::platform::prepareRuntime();
     gst_init(&argc, &argv);
     const int rc = hasArg(argc, argv, "--headless") ? runHeadless(argc, argv) : runGui(argc, argv);
+    if (yansit::strayThreads() > 0)
+        yansit::exitNow(rc);
     gst_deinit();
+    yansit::exitInOrder();
     return rc;
 }

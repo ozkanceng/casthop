@@ -283,7 +283,7 @@ TEST_F(Fixture, ControlLossClosesMediaAndResumeRestores) {
     Resume r;
     r.sessionId = w.sessionId;
     r.proof = resumeProof(w.resumeToken, w.sessionId, kNonce);
-    a = sm.onResume(2, r, kNonce);
+    a = sm.onResume(2, r, kNonce, T0 + 2s);
     const Welcome* w2 = sentTo<Welcome>(a, 2);
     ASSERT_NE(w2, nullptr);
     EXPECT_EQ(w2->sessionId, w.sessionId);
@@ -292,7 +292,7 @@ TEST_F(Fixture, ControlLossClosesMediaAndResumeRestores) {
     EXPECT_TRUE(sm.isControl(2));
 
     // Eski resume token tek kullanımlık.
-    EXPECT_EQ(sentTo<Reject>(sm.onResume(3, r, kNonce), 3)->reason, RejectReason::SessionUnknown);
+    EXPECT_EQ(sentTo<Reject>(sm.onResume(3, r, kNonce, T0 + 2s), 3)->reason, RejectReason::SessionUnknown);
 
     EXPECT_EQ(sentTo<AttachResult>(attach(12, *w2, StreamKind::Video), 12)->status, 0);
     EXPECT_TRUE(sm.tick(T0 + 60s).empty());
@@ -304,7 +304,7 @@ TEST_F(Fixture, ResumeWhileOldControlStillOpenReplacesIt) {
     Resume r;
     r.sessionId = w.sessionId;
     r.proof = resumeProof(w.resumeToken, w.sessionId, kNonce);
-    const Actions a = sm.onResume(2, r, kNonce);
+    const Actions a = sm.onResume(2, r, kNonce, T0 + 2s);
     EXPECT_TRUE(closes(a, 1));
     EXPECT_TRUE(closes(a, 10));
     EXPECT_NE(sentTo<Welcome>(a, 2), nullptr);
@@ -349,4 +349,114 @@ TEST_F(Fixture, PendingSenderDisconnectClearsPending) {
     EXPECT_FALSE(sm.pending());
     EXPECT_TRUE(sm.resolvePending(true).empty());
     EXPECT_TRUE(sm.isControl(1));
+}
+
+namespace {
+
+Resume resumeFor(const Welcome& w) {
+    Resume r;
+    r.sessionId = w.sessionId;
+    r.proof = resumeProof(w.resumeToken, w.sessionId, kNonce);
+    return r;
+}
+
+/// WELCOME, BYE(USER_STOP) and the end of the connection: every released app stops on this and does not come back.
+void expectFarewell(const Actions& a, ConnId conn) {
+    ASSERT_NE(sentTo<Welcome>(a, conn), nullptr);
+    ASSERT_NE(sentTo<Bye>(a, conn), nullptr);
+    EXPECT_EQ(sentTo<Bye>(a, conn)->reason, ByeReason::UserStop);
+    EXPECT_TRUE(closes(a, conn));
+}
+
+} // namespace
+
+TEST_F(Fixture, StopOnTheBoardWhileDisconnectedIsFinal) {
+    const Welcome w = open(1);
+    sm.onConnectionClosed(1, T0);
+    sm.stopByUser(T0 + 2s, false);
+    EXPECT_FALSE(sm.session());
+
+    const Actions a = sm.onResume(2, resumeFor(w), kNonce, T0 + 4s);
+    expectFarewell(a, 2);
+    EXPECT_FALSE(sm.session());
+    EXPECT_FALSE(sm.isControl(2));
+    // The sender may lose that connection before it reads the BYE, and resumes with the new token.
+    expectFarewell(sm.onResume(3, resumeFor(*sentTo<Welcome>(a, 2)), kNonce, T0 + 5s), 3);
+    // The old one was for one use.
+    EXPECT_EQ(sentTo<Reject>(sm.onResume(4, resumeFor(w), kNonce, T0 + 6s), 4)->reason, RejectReason::SessionUnknown);
+}
+
+TEST_F(Fixture, StoppedSessionIsForgottenAfterAMinute) {
+    const Welcome w = open(1);
+    sm.onConnectionClosed(1, T0);
+    sm.stopByUser(T0, false);
+    EXPECT_EQ(sentTo<Reject>(sm.onResume(2, resumeFor(w), kNonce, T0 + 60s), 2)->reason, RejectReason::SessionUnknown);
+}
+
+TEST_F(Fixture, StopSendsByeToAConnectedSender) {
+    open(1);
+    const Actions a = sm.stopByUser(T0, true);
+    EXPECT_EQ(sentTo<Bye>(a, 1)->reason, ByeReason::UserStop);
+    EXPECT_TRUE(closes(a, 1));
+}
+
+/// The Android app reconnects with its pairing key once the RESUME window is over; a teacher does the same with a tap.
+TEST_F(Fixture, AutomaticPairedReturnAfterStopIsTurnedAwayOnce) {
+    const Id16 device{0xA};
+    const Welcome w = open(1, device, true);
+    ASSERT_TRUE(w.pairKey && w.keyId);
+    const auto paired = [&] { return hello(AuthMethod::Paired, *w.pairKey, device, w.keyId); };
+    sm.onConnectionClosed(1, T0);
+    sm.stopByUser(T0 + 2s, false);
+    expectFarewell(sm.onHello(2, paired(), kNonce, certFp(), T0 + 15s), 2);
+    EXPECT_FALSE(sm.session());
+    sm.onHello(3, paired(), kNonce, certFp(), T0 + 20s);
+    EXPECT_TRUE(sm.isControl(3));
+}
+
+TEST_F(Fixture, PairedReturnIsAcceptedWhenTheByeArrived) {
+    const Id16 device{0xA};
+    const Welcome w = open(1, device, true);
+    sm.stopByUser(T0, true);
+    sm.onHello(2, hello(AuthMethod::Paired, *w.pairKey, device, w.keyId), kNonce, certFp(), T0 + 3s);
+    EXPECT_TRUE(sm.isControl(2));
+}
+
+TEST_F(Fixture, QrReturnAfterStopIsAccepted) {
+    open(1);
+    sm.onConnectionClosed(1, T0);
+    sm.stopByUser(T0 + 1s, false);
+    open(2);
+    EXPECT_TRUE(sm.isControl(2));
+}
+
+TEST_F(Fixture, MissingVideoConnectionCountsAsLostAfterAGracePeriod) {
+    const Welcome w = open(1);
+    EXPECT_FALSE(sm.reconnectDeadline(T0 + 30s)); // no picture yet: still connecting
+    attach(10, w, StreamKind::Video);
+    EXPECT_FALSE(sm.reconnectDeadline(T0 + 30s)); // no frames is not a loss
+    sm.onConnectionClosed(10, T0 + 30s);
+    EXPECT_FALSE(sm.reconnectDeadline(T0 + 32s));
+    ASSERT_TRUE(sm.reconnectDeadline(T0 + 33s));
+    EXPECT_EQ(*sm.reconnectDeadline(T0 + 33s), T0 + 43s);
+    attach(11, w, StreamKind::Video);
+    EXPECT_FALSE(sm.reconnectDeadline(T0 + 40s));
+
+    sm.onConnectionClosed(11, T0 + 50s);
+    EXPECT_TRUE(sm.tick(T0 + 62s).empty());
+    const Actions a = sm.tick(T0 + 63s);
+    EXPECT_EQ(sentTo<Bye>(a, 1)->reason, ByeReason::Timeout);
+    EXPECT_FALSE(sm.session());
+}
+
+TEST_F(Fixture, LostControlEndsAtTheResumeWindow) {
+    const Welcome w = open(1);
+    attach(10, w, StreamKind::Video);
+    sm.onConnectionClosed(1, T0);
+    ASSERT_TRUE(sm.reconnectDeadline(T0));
+    EXPECT_EQ(*sm.reconnectDeadline(T0), T0 + 10s);
+    // Resumed, but the picture has to come back too.
+    sm.onResume(2, resumeFor(w), kNonce, T0 + 5s);
+    EXPECT_FALSE(sm.reconnectDeadline(T0 + 6s));
+    EXPECT_TRUE(sm.reconnectDeadline(T0 + 8s));
 }

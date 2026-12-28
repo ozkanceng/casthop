@@ -1,6 +1,7 @@
 #include "media/AudioPipeline.h"
 
 #include "common/Clock.h"
+#include "common/GuiStep.h"
 #include "protocol/Control.h"
 
 #include <gst/app/gstappsrc.h>
@@ -9,6 +10,7 @@
 #include <QLoggingCategory>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 Q_LOGGING_CATEGORY(lcAudio, "yansit.audio")
@@ -35,8 +37,10 @@ bool outputAvailable(AudioPipeline::SinkMode mode) {
     return factoryExists("audioconvert") && factoryExists("audioresample") && factoryExists(sinkFactory(mode));
 }
 
-GstPadProbeReturn sinkProbe(GstPad*, GstPadProbeInfo* info, gpointer self) {
-    static_cast<AudioPipeline*>(self)->handleSinkProbe(info);
+using Link = CallbackLink<AudioPipeline>;
+
+GstPadProbeReturn sinkProbe(GstPad*, GstPadProbeInfo* info, gpointer link) {
+    Link::from(link).with([info](AudioPipeline& a) { a.handleSinkProbe(info); });
     return GST_PAD_PROBE_OK;
 }
 
@@ -65,6 +69,7 @@ bool AudioPipeline::aacAvailable(SinkMode mode) { return factoryExists("avdec_aa
 AudioPipeline::AudioPipeline(SinkMode mode, QObject* parent) : QObject(parent), m_mode(mode) {
     m_busTimer.setInterval(200);
     connect(&m_busTimer, &QTimer::timeout, this, &AudioPipeline::pollBus);
+    connect(&m_closer, &PipelineCloser::closed, this, &AudioPipeline::onClosed);
 }
 
 AudioPipeline::~AudioPipeline() { teardown(); }
@@ -103,17 +108,28 @@ void AudioPipeline::stop() { teardown(); }
 
 void AudioPipeline::teardown() {
     m_busTimer.stop();
+    m_buildWhenClosed = false;
     if (m_pipeline) {
-        gst_element_set_state(m_pipeline, GST_STATE_NULL);
-        gst_object_unref(m_pipeline);
-        m_pipeline = nullptr;
+        m_link->detach();
+        m_link.reset();
         m_appsrc = nullptr;
+        m_closer.close(std::exchange(m_pipeline, nullptr));
     }
     m_appliedLatencyNs = 0;
 }
 
+void AudioPipeline::onClosed() {
+    if (std::exchange(m_buildWhenClosed, false) && !m_pipeline)
+        build(m_codec, m_config);
+}
+
 bool AudioPipeline::build(std::uint8_t codec, const Bytes& config) {
+    const GuiStep step("ses boru hattı kuruluyor");
     teardown();
+    if (m_closer.busy()) {
+        m_buildWhenClosed = true;
+        return false;
+    }
     GstCaps* caps = nullptr;
     const char* decoderName = nullptr;
     if (codec == Codec::Opus) {
@@ -182,14 +198,16 @@ bool AudioPipeline::build(std::uint8_t codec, const Bytes& config) {
     gst_element_set_start_time(pipeline, GST_CLOCK_TIME_NONE);
     gst_element_set_base_time(pipeline, 0);
 
+    const auto link = std::make_shared<Link>(this);
     GstPad* pad = gst_element_get_static_pad(sink, "sink");
     if (pad) {
-        gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, sinkProbe, this, nullptr);
+        gst_pad_add_probe(pad, GST_PAD_PROBE_TYPE_BUFFER, sinkProbe, Link::hold(link), Link::release);
         gst_object_unref(pad);
     }
 
     m_pipeline = pipeline;
     m_appsrc = src;
+    m_link = link;
     m_appliedLatencyNs = m_targetUs.load() * 1000;
     gst_pipeline_set_latency(GST_PIPELINE(pipeline), m_appliedLatencyNs.load());
     if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {

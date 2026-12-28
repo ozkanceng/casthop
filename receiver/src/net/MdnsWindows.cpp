@@ -92,14 +92,13 @@ std::wstring serviceName(const std::string& instance) {
            QString::fromLatin1(kMdnsServiceType).toStdWString() + L".local";
 }
 
-} // namespace
-
-class MdnsPublisher::Impl {
+/// Used on the thread of `MdnsPublisher` only.
+class WindowsBackend final : public MdnsBackend {
 public:
-    ~Impl() { stop(); }
+    ~WindowsBackend() override { stop(); }
 
     void publish(const std::string& name, std::uint16_t port, const protocol::Key32& fingerprint,
-                 const std::vector<std::string>& hosts) {
+                 const std::vector<std::string>& hosts) override {
         stop();
         if (!api().available()) {
             qCInfo(lcMdns) << "mDNS yayını yok: bu Windows sürümünde DnsServiceRegister bulunmuyor (QR çalışır)";
@@ -147,7 +146,7 @@ public:
         m_registration = std::move(registration);
     }
 
-    void stop() {
+    void stop() override {
         if (!m_registration)
             return;
         Registration* registration = m_registration.release();
@@ -178,15 +177,8 @@ private:
     std::unique_ptr<Registration> m_registration;
 };
 
-MdnsPublisher::MdnsPublisher() : m_impl(std::make_unique<Impl>()) {}
+} // namespace
 
-MdnsPublisher::~MdnsPublisher() = default;
-
-void MdnsPublisher::publish(const std::string& name, std::uint16_t port, const protocol::Key32& fingerprint,
-                            const std::vector<std::string>& hosts) {
-    m_impl->publish(name, port, fingerprint, hosts);
-}
-
-void MdnsPublisher::stop() { m_impl->stop(); }
+std::unique_ptr<MdnsBackend> makeMdnsBackend() { return std::make_unique<WindowsBackend>(); }
 
 } // namespace yansit::net

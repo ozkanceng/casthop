@@ -1,6 +1,7 @@
 #include "app/RenderCheck.h"
 
 #include "app/ReceiverService.h"
+#include "common/GuiStep.h"
 #include "media/VideoPipeline.h"
 
 #include <QImage>
@@ -54,6 +55,7 @@ void RenderCheck::onStateChanged() {
 void RenderCheck::run() {
     if (++m_runs > kMaxRuns)
         return;
+    const GuiStep step("görüntü denetimi");
     media::VideoPipeline& video = *m_service.video();
     const int decoded = video.decodedLuma();
     const QImage shot = m_window.grabWindow();

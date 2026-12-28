@@ -22,6 +22,7 @@
 #   5b. Alıcı yeniden başlatılınca eşleştirme geçerli (trusted.json kalıcı)
 #   6. (YANSIT_IT_GUI=1) Arayüz modu Xvfb + Mesa OpenGL'de: qml6glsink yolu ekranda görüntü var (piksel ölçümü)
 #   6b. Aynısı CPU çiziciyle; 6c. GL siyah çizince CPU çiziciye kendiliğinden geçiş
+#   6d. Oturum bitince ekrana dokunma ve kapanmayan boru hattı (stuck_board.cpp): arayüz donmaz, çıkış ≤ 3 sn
 set -eu
 
 RECEIVER=$(realpath "$1")
@@ -319,6 +320,40 @@ if [ "${YANSIT_IT_GUI:-0}" = 1 ]; then
     grep -q "CPU çizime geçiliyor" "$WORK/receiver.log" || fail "6c: CPU çiziciye geçilmedi"
     grep -q "görüntü çiziliyor" "$WORK/receiver.log" || fail "6c: geçişten sonra görüntü yok"
     grep -rqs "compatibleVideo=true" "$WORK/home-fallback" || fail "6c: CPU çizim kalıcı olmadı"
+
+    log "6d. Oturum bitince ekrana dokunma, kapanmayan boru hattı, zamanında çıkış"
+    g++ -std=c++20 -fPIC -shared -o "$WORK/stuck_board.so" "$HERE/stuck_board.cpp" \
+        $(pkg-config --cflags --libs gstreamer-1.0 Qt6Test Qt6Gui) -ldl || fail "6d: stuck_board derlenemedi"
+    PAIR="$WORK/pairing-stuck.json"
+    rm -f "$PAIR" "$WORK/touch"
+    XDG_RUNTIME_DIR="$RUNTIME" HOME="$WORK/home-stuck" xvfb-run -n 77 -f "$WORK/xauth" -s "-screen 0 1280x720x24" \
+        env LD_PRELOAD="$WORK/stuck_board.so" STUCK_CLOSE_MS=8000 STUCK_TOUCH_FILE="$WORK/touch" \
+        "$RECEIVER" --windowed --verbose --port "$PORT" --data-dir "$WORK/data" --pairing-file "$PAIR" \
+        --qr-host 127.0.0.1 --board-name "CI Tahta" >"$WORK/receiver.log" 2>&1 &
+    RPID=$!
+    i=0
+    until [ -s "$PAIR" ]; do
+        i=$((i + 1))
+        [ $i -gt 150 ] && fail "6d: arayüz 15 sn içinde hazır olmadı"
+        sleep 0.1
+    done
+    "$SENDER" --pairing-file "$PAIR" --auth qr --input "$WORK/test-gop30.h264" --fps 30 --frames 90 \
+        --hold-ms 300 --device-name "Tablet GUI" --result "$WORK/s6d.json" || fail "6d: ilk oturum"
+    sleep 1
+    echo "640 716" >"$WORK/touch" # bekleme ekranında düğme olmayan yer
+    sleep 1
+    grep -q "dokunuş işlendi" "$WORK/receiver.log" || fail "6d: dokunuştan sonra arayüz dondu"
+    "$SENDER" --pairing-file "$PAIR" --auth qr --input "$WORK/test-gop30.h264" --fps 30 --frames 240 \
+        --hold-ms 300 --device-name "Tablet GUI" --result "$WORK/s6d2.json" || fail "6d: ikinci oturum"
+    grep -q "zamanında kapanmadı" "$WORK/receiver.log" || fail "6d: boru hattı takılması taklit edilmedi"
+    [ "$(grep -c "ilk kare çizildi" "$WORK/receiver.log")" -eq 2 ] || fail "6d: ikinci oturum çizilmedi"
+    grep -q "yanıt vermiyor, adım" "$WORK/receiver.log" && fail "6d: arayüz takıldı"
+    pkill -TERM -x casthop
+    (sleep 4 && pkill -KILL -x casthop) & # kapanmazsa çıkış kodu 137 olur
+    KPID=$!
+    wait "$RPID" || fail "6d: alıcı 4 sn içinde düzgün kapanmadı"
+    kill "$KPID" 2>/dev/null || true
+    RPID=""
 fi
 
 log "Sonuçlar denetleniyor"

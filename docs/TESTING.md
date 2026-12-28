@@ -565,3 +565,17 @@ Amaç: hotspot yeniden açıldıktan sonra hatırlanan tahtaya ilk dokunuşta ba
 | 13 | Exynos tablette (SM-X610) ince yazılı sayfada durun; logcat'te yenilemeyi izleyin | Yazı ≤ ~2 sn'de netleşir. Kodlayıcı tekrarları atlıyorsa ~0,8 sn sonra tek IDR istenir, yazı yine netleşir | ☐ |
 | 14 | iPhone/iPad'den aynı hotspot düzeninde yansıtıp PDF kaydırın | Android'deki gibi: kare boyutu sabit, her duruşta yazı netleşir; yayın uzantısı bellek sınırına takılıp kapanmaz | ☐ |
 | 15 | IP ile bağlanmada ulaşılamayan bir adres ve 6 haneli kod girin | Bir kez denenir, hata kartı kalır; "Tekrar dene" ve **Ekrana Bağlan** yeniden dener | ☐ |
+
+## Tahtada kopma ve kapanma (gerçek Pardus tahta)
+
+Amaç: Bağlantı koptuğunda tahtanın donmadığını doğrulamak. Kapsayıcıda aynı durumlar taklit edilir (`tools/integration/run.sh`, 6d); gerçek dokunmatik ekran, ekran kartı ve hotspot burada denenir.
+
+| # | Adım | Beklenen | Sonuç |
+|---|---|---|---|
+| 1 | Yansıtırken tabletin hotspot'unu kapatın | En geç 5–6 sn'de görüntü kararır; "Bağlantı koptu", geri sayım ve **Bitir** görünür | ☐ |
+| 2 | Süre dolup QR ekranı gelince ekranın boş yerlerine 10 kez dokunun | Ekran donmaz, düğmeler çalışır | ☐ |
+| 3 | Adım 1'i yineleyip **Tam ekrandan çık**'a basın | Pencere küçülür, masaüstü kullanılabilir | ☐ |
+| 4 | Adım 1'i yineleyip **Bitir**'e basın, hotspot'u 20 sn sonra açın | Yansıtma kendiliğinden geri gelmez; tablet tahtadan durdurulduğunu yazar. Tablette tahtaya yeniden dokununca bağlanır | ☐ |
+| 5 | Yansıtırken tahtanın Wi-Fi'ını 3 sn kesip açın | Kopma ekranı kendiliğinden kalkar, görüntü sürer | ☐ |
+| 6 | Her durumdan sonra programı kapatın | 3 sn içinde kapanır, "zorla kapat" penceresi çıkmaz | ☐ |
+| 7 | Donma olursa programı yeniden açmadan `~/.cache/yansit/receiver.log` dosyasını kopyalayın | Günlükte "arayüz … yanıt vermiyor, adım" satırı vardır | ☐ |

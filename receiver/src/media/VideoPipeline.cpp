@@ -1,6 +1,7 @@
 #include "media/VideoPipeline.h"
 
 #include "common/Clock.h"
+#include "common/GuiStep.h"
 #include "media/LatencyPattern.h"
 #include "protocol/Control.h"
 
@@ -38,21 +39,23 @@ bool hasProperty(GstElement* e, const char* prop) {
     return g_object_class_find_property(G_OBJECT_GET_CLASS(e), prop) != nullptr;
 }
 
-GstPadProbeReturn sinkProbe(GstPad*, GstPadProbeInfo* info, gpointer self) {
-    static_cast<VideoPipeline*>(self)->handleSinkProbe(info);
+using Link = CallbackLink<VideoPipeline>;
+
+GstPadProbeReturn sinkProbe(GstPad*, GstPadProbeInfo* info, gpointer link) {
+    Link::from(link).with([info](VideoPipeline& v) { v.handleSinkProbe(info); });
     return GST_PAD_PROBE_OK;
 }
 
-GstPadProbeReturn decodedProbe(GstPad*, GstPadProbeInfo* info, gpointer self) {
-    static_cast<VideoPipeline*>(self)->handleDecodedProbe(info);
+GstPadProbeReturn decodedProbe(GstPad*, GstPadProbeInfo* info, gpointer link) {
+    Link::from(link).with([info](VideoPipeline& v) { v.handleDecodedProbe(info); });
     return GST_PAD_PROBE_OK;
 }
 
-GstFlowReturn cpuSampleReady(GstAppSink* sink, gpointer self) {
+GstFlowReturn cpuSampleReady(GstAppSink* sink, gpointer link) {
     GstSample* sample = gst_app_sink_pull_sample(sink);
     if (!sample)
         return GST_FLOW_EOS;
-    static_cast<VideoPipeline*>(self)->deliverSample(sample);
+    Link::from(link).with([sample](VideoPipeline& v) { v.deliverSample(sample); });
     gst_sample_unref(sample);
     return GST_FLOW_OK;
 }
@@ -95,6 +98,7 @@ constexpr std::size_t kMaxE2eSamples = 3600; // ≈ 1 dk @ 60 fps
 
 constexpr std::uint64_t kKeyframeRequestIntervalUs = 200'000;
 constexpr std::uint64_t kMinRebuildIntervalUs = 1'000'000;
+constexpr int kNewItemDelayMs = 200;
 
 } // namespace
 
@@ -131,6 +135,7 @@ std::vector<DecoderChoice> availableDecoders(std::uint8_t codec) {
 VideoPipeline::VideoPipeline(SinkMode mode, QObject* parent) : QObject(parent), m_mode(mode) {
     m_busTimer.setInterval(100);
     connect(&m_busTimer, &QTimer::timeout, this, &VideoPipeline::pollBus);
+    connect(&m_closer, &PipelineCloser::closed, this, &VideoPipeline::onClosed);
 }
 
 VideoPipeline::~VideoPipeline() {
@@ -189,14 +194,15 @@ void VideoPipeline::stop() { teardown(); }
 
 void VideoPipeline::teardown() {
     m_busTimer.stop();
+    m_buildWhenClosed = false;
     if (m_pipeline) {
-        gst_element_set_state(m_pipeline, GST_STATE_NULL);
-        gst_object_unref(m_pipeline);
-        m_pipeline = nullptr;
+        m_link->detach();
+        m_link.reset();
         m_appsrc = nullptr;
+        m_closer.close(std::exchange(m_pipeline, nullptr));
     }
-    // The streaming threads have stopped: frames still inside the pipeline never reach the sink
-    // (session total only, like the frames the sink skips).
+    // No callback arrives any more: frames still inside the pipeline count as lost, even if one of them still
+    // reaches the screen (session total only, like the frames the sink skips).
     std::lock_guard lock(m_mutex);
     if (const std::uint32_t lost = m_inFlight.clear()) {
         qCDebug(lcVideo) << "kare atıldı: boru hattı kapanırken içinde" << lost << "kare vardı";
@@ -204,8 +210,30 @@ void VideoPipeline::teardown() {
     }
 }
 
+void VideoPipeline::onClosed(bool inTime) {
+    const bool wanted = std::exchange(m_buildWhenClosed, false);
+    if (!inTime && m_mode == SinkMode::Gl) {
+        m_videoItem = nullptr;
+        emit videoItemStuck();
+    }
+    if (!wanted || m_pipeline || m_config.empty())
+        return;
+    if (inTime)
+        restartFromConfig();
+    else // a new video item gets its GL context with the next picture the window draws
+        QTimer::singleShot(kNewItemDelayMs, this, [this] {
+            if (!m_pipeline && !m_config.empty())
+                restartFromConfig();
+        });
+}
+
 bool VideoPipeline::build() {
+    const GuiStep step("video boru hattı kuruluyor");
     teardown();
+    if (m_closer.busy()) {
+        m_buildWhenClosed = true;
+        return false;
+    }
     m_lastRebuildUs = monotonicUs();
     if (m_decoders.empty()) {
         m_decoders = availableDecoders(m_codec);
@@ -309,6 +337,7 @@ bool VideoPipeline::build() {
     if (hasProperty(dec, "output-corrupt"))
         g_object_set(dec, "output-corrupt", FALSE, nullptr);
 
+    const auto link = std::make_shared<Link>(this);
     g_object_set(sink, "sync", FALSE, nullptr);
     if (m_mode == SinkMode::Gl)
         g_object_set(sink, "widget", gpointer(m_videoItem.data()), nullptr);
@@ -320,7 +349,7 @@ bool VideoPipeline::build() {
         gst_app_sink_set_drop(GST_APP_SINK(sink), TRUE);
         GstAppSinkCallbacks callbacks{};
         callbacks.new_sample = cpuSampleReady;
-        gst_app_sink_set_callbacks(GST_APP_SINK(sink), &callbacks, this, nullptr);
+        gst_app_sink_set_callbacks(GST_APP_SINK(sink), &callbacks, Link::hold(link), Link::release);
     }
 
     for (GstElement* e : chain)
@@ -337,17 +366,18 @@ bool VideoPipeline::build() {
     // Gecikme deseni çözücü çıkışında (sistem belleği) okunur; GL dokusu okunamaz.
     if (GstPad* decPad = gst_element_get_static_pad(dec, "src")) {
         gst_pad_add_probe(decPad, GstPadProbeType(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM),
-                          decodedProbe, this, nullptr);
+                          decodedProbe, Link::hold(link), Link::release);
         gst_object_unref(decPad);
     }
 
     GstPad* pad = gst_element_get_static_pad(sink, "sink");
     gst_pad_add_probe(pad, GstPadProbeType(GST_PAD_PROBE_TYPE_BUFFER | GST_PAD_PROBE_TYPE_EVENT_DOWNSTREAM),
-                      sinkProbe, this, nullptr);
+                      sinkProbe, Link::hold(link), Link::release);
     gst_object_unref(pad);
 
     m_pipeline = pipeline;
     m_appsrc = src;
+    m_link = link;
     if (gst_element_set_state(pipeline, GST_STATE_PLAYING) == GST_STATE_CHANGE_FAILURE) {
         qCWarning(lcVideo) << "boru hattı başlatılamadı:" << m_decoder.factory.c_str();
         pollBus();

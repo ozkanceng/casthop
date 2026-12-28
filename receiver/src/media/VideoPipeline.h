@@ -1,6 +1,8 @@
 #pragma once
 
+#include "media/CallbackLink.h"
 #include "media/InFlightFrames.h"
+#include "media/PipelineCloser.h"
 #include "media/RotationTimeline.h"
 #include "protocol/Frame.h"
 
@@ -10,9 +12,11 @@
 #include <QTimer>
 
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <deque>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -105,8 +109,11 @@ public:
 
     /// Yeni oturum: durum sıfırlanır; boru hattı ilk CONFIG ile kurulur.
     void reset();
-    /// Boru hattını durdurur ve serbest bırakır.
+    /// Ends the pipeline: no frame is drawn or counted after this, and the totals are final. It closes in the
+    /// background (`PipelineCloser`), so this never waits for a driver.
     void stop();
+    /// For the end of the program: waits until `deadline` for the background closing.
+    void waitClosed(std::chrono::steady_clock::time_point deadline) { m_closer.waitUntil(deadline); }
 
     /// Gönderici saatinden alıcı saatine ofset (alıcı − gönderici, µs); bilinmiyorsa nullopt.
     void setClockOffset(std::optional<std::int64_t> offsetUs);
@@ -147,10 +154,13 @@ signals:
     void decoderChanged();
     /// The GL drawing chain failed; switch to CPU mode.
     void glRenderFailed(const QString& message);
+    /// The pipeline that drew into the video item does not close; the view must set a new item.
+    void videoItemStuck();
 
 private:
     bool build();
     void teardown();
+    void onClosed(bool inTime);
     void pollBus();
     void dropFrame();
     void requestKeyframe(std::uint8_t reason);
@@ -163,6 +173,9 @@ private:
     FrameConsumer m_consumer;
     GstElement* m_pipeline = nullptr;
     GstElement* m_appsrc = nullptr;
+    std::shared_ptr<CallbackLink<VideoPipeline>> m_link; ///< what the streaming threads of m_pipeline hold
+    PipelineCloser m_closer{QStringLiteral("video boru hattı")};
+    bool m_buildWhenClosed = false; ///< the previous pipeline still had the video item when this one was asked for
     QTimer m_busTimer;
 
     std::uint8_t m_codec = 0;

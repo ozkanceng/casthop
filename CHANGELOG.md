@@ -4,6 +4,17 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
+### Eklendi / Added
+- **Kopma ekranı (Pardus ve Windows alıcı):** Bağlantı kopunca son görüntü karartılır, geri sayım ve **Bitir** ile **Tam ekrandan çık** düğmeleri hemen gelir; süre dolunca QR ekranı açılır. Yalnız görüntü bağlantısı koptuğunda da 3 sn sonra aynı ekran çıkar; önce son kare uyarısız dururdu.
+
+### Düzeltildi / Fixed
+- **Bağlantı kopunca tahtanın donması ve yalnız "zorla kapat" ile kapanması (Pardus):**
+  - Oturum bittikten sonra bekleme ekranına dokunmak programı kalıcı olarak kilitliyordu (GStreamer 1.22'nin video öğesindeki bir hata). Video öğesi artık dokunma almaz.
+  - Tabletin hotspot'u kapanınca ağ adı yayını (Avahi) yanıt vermezse arayüz çağrı başına 25 sn'ye kadar bekliyordu. Yayın artık ayrı iş parçacığında yapılır.
+  - Ekran sürücüsü veya ses sunucusu takılırsa görüntü hattının kapanması arayüzü bekletmez; 3 sn'de kapanmazsa bırakılır ve sonraki oturum yeni video öğesiyle çizilir.
+  - Program kapatılınca her durumda en geç 3 sn içinde biter. Arayüz 2 sn yanıt vermezse o anki adım `receiver.log`'a yazılır.
+- **Tahtadan bitirilen yansıtmanın kendiliğinden geri gelmesi:** Bağlantı kopukken **Bitir** denirse tablet geri döndüğünde oturumun tahtadan bitirildiğini öğrenir ve durur. Eski uygulama sürümleriyle de çalışır.
+
 ## [0.4.6] - 2026-12-16
 
 ### Düzeltildi / Fixed

@@ -48,6 +48,8 @@ target_link_libraries(yansit_protocol PUBLIC OpenSSL::Crypto)
 add_library(yansit_core STATIC
     app/AddressSelection.cpp
     app/AddressSelection.h
+    app/HangWatch.cpp
+    app/HangWatch.h
     app/NetInfo.cpp
     app/NetInfo.h
     app/Platform.h
@@ -58,19 +60,27 @@ add_library(yansit_core STATIC
     app/ReceiverSettings.h
     app/UpdateChecker.cpp
     app/UpdateChecker.h
+    common/Exit.cpp
+    common/Exit.h
     common/Clock.h
+    common/GuiStep.h
     media/AudioPipeline.cpp
     media/AudioPipeline.h
+    media/CallbackLink.h
     media/InFlightFrames.h
     media/LatencyPattern.cpp
     media/LatencyPattern.h
     media/VideoFit.cpp
     media/VideoFit.h
+    media/PipelineCloser.cpp
+    media/PipelineCloser.h
     media/RotationTimeline.h
     media/VideoPipeline.cpp
     media/VideoPipeline.h
     net/Connection.cpp
     net/Connection.h
+    net/MdnsBackend.h
+    net/MdnsPublisher.cpp
     net/MdnsPublisher.h
     net/MdnsTxt.cpp
     net/Server.cpp
@@ -100,6 +110,7 @@ set(YANSIT_QML_FILES
     qml/ApprovalDialog.qml
     qml/CpuVideoView.qml
     qml/Main.qml
+    qml/ReconnectScreen.qml
     qml/SettingsPanel.qml
     qml/StreamOverlay.qml
     qml/Theme.qml

@@ -3,6 +3,7 @@
 #include "app/NetInfo.h"
 #include "app/Platform.h"
 #include "common/Clock.h"
+#include "common/GuiStep.h"
 #include "net/Connection.h"
 #include "net/MdnsPublisher.h"
 #include "net/SecureFile.h"
@@ -34,6 +35,10 @@ namespace {
 
 constexpr int kTickIntervalMs = 250;
 constexpr int kReportIntervalMs = 500;
+/// Longer without a message than this, and a BYE has probably not arrived (PING comes every second).
+constexpr int kSenderSilentMs = 2500;
+/// How long the end of the program waits for the pipelines.
+constexpr std::chrono::milliseconds kClosePatience{1000};
 
 SessionManager::Clock::time_point steadyNow() { return SessionManager::Clock::now(); }
 
@@ -70,6 +75,7 @@ ReceiverService::ReceiverService(Options options, QObject* parent) : QObject(par
     m_video = new media::VideoPipeline(m_options.sinkMode, this);
     m_audio = new media::AudioPipeline(audioSinkMode(), this);
     connect(m_video, &media::VideoPipeline::glRenderFailed, this, &ReceiverService::switchToCpuRenderer);
+    connect(m_video, &media::VideoPipeline::videoItemStuck, this, &ReceiverService::videoItemStuck);
     connect(m_video, &media::VideoPipeline::keyframeNeeded, this, [this](std::uint8_t reason) {
         KeyframeRequest r;
         r.reason = reason;
@@ -206,6 +212,7 @@ bool ReceiverService::start() {
 }
 
 void ReceiverService::shutdown() {
+    const GuiStep step("kapanış");
     if (m_sessions)
         apply(m_sessions->endSession(ByeReason::ReceiverClosing));
     m_tickTimer.stop();
@@ -214,6 +221,10 @@ void ReceiverService::shutdown() {
         m_server->close();
     m_video->stop();
     m_audio->stop();
+    // The window goes next, and with it the GL context the pipeline uses.
+    const auto deadline = std::chrono::steady_clock::now() + kClosePatience;
+    m_video->waitClosed(deadline);
+    m_audio->waitClosed(deadline);
 }
 
 void ReceiverService::setError(const QString& message) {
@@ -335,10 +346,12 @@ void ReceiverService::onFirstMessage(net::Connection& c, ControlMessage&& msg) {
         }
         apply(std::move(a));
     } else if (auto* resume = std::get_if<Resume>(&msg)) {
-        Actions a = m_sessions->onResume(id, *resume, c.serverNonce());
+        Actions a = m_sessions->onResume(id, *resume, c.serverNonce(), steadyNow());
         if (m_sessions->isControl(id)) {
             c.setRole(Role::Control);
             qCInfo(lcRecv) << "oturum sürdürüldü";
+        } else {
+            qCInfo(lcRecv) << "RESUME kabul edilmedi: oturum bitmiş";
         }
         apply(std::move(a));
     } else if (auto* attach = std::get_if<Attach>(&msg)) {
@@ -431,13 +444,15 @@ void ReceiverService::sendToControl(const ControlMessage& msg) {
 void ReceiverService::refreshState() {
     if (!m_sessions)
         return;
+    const GuiStep step("oturum durumu");
     const auto& s = m_sessions->session();
 
     // Oturum değişimi: yeni oturumda boru hattı sıfırdan başlar.
     const std::optional<Id16> current = s ? std::optional<Id16>(s->sessionId) : std::nullopt;
     if (current != m_sessionId) {
         if (m_sessionId) {
-            // Stop first: frames still in the pipeline count as dropped, so drawn + dropped = received.
+            // Stop first: frames still in the pipeline count as dropped, so drawn + dropped = received, although the
+            // pipeline itself closes in the background.
             m_video->stop();
             finishSessionStats();
         }
@@ -459,10 +474,12 @@ void ReceiverService::refreshState() {
             qCInfo(lcRecv) << "oturum bitti";
     }
 
+    const auto now = steadyNow();
+    const auto reconnectDeadline = m_sessions->reconnectDeadline(now);
     State next = State::Waiting;
     if (m_state == State::Failed)
         next = State::Failed;
-    else if (s && !s->control)
+    else if (reconnectDeadline)
         next = State::Reconnecting;
     else if (s && m_paused)
         next = State::Paused;
@@ -470,7 +487,15 @@ void ReceiverService::refreshState() {
         next = State::Streaming;
     else if (s)
         next = State::Connecting;
+    const int secondsLeft =
+        reconnectDeadline ? int(std::max<std::int64_t>(std::chrono::ceil<std::chrono::seconds>(*reconnectDeadline - now).count(), 0)) : 0;
+    if (secondsLeft != m_reconnectSecondsLeft) {
+        m_reconnectSecondsLeft = secondsLeft;
+        emit reconnectSecondsLeftChanged();
+    }
     if (next != m_state) {
+        if (next == State::Reconnecting)
+            qCInfo(lcRecv) << "bağlantı koptu:" << (s->control ? "görüntü bağlantısı yok" : "gönderici yok");
         m_state = next;
         emit stateChanged();
     }
@@ -486,12 +511,7 @@ void ReceiverService::tick() {
     if (!m_sessions)
         return;
     m_pairing->tick(steadyNow());
-    const bool hadSession = m_sessions->session().has_value();
-    const Actions a = m_sessions->tick(steadyNow());
-    if (!a.empty())
-        apply(a);
-    else if (hadSession && !m_sessions->session())
-        refreshState(); // the RESUME window ran out with no connection left to close
+    apply(m_sessions->tick(steadyNow())); // also without actions: the countdown runs, or the RESUME window ran out
 }
 
 void ReceiverService::sendReport() {
@@ -580,6 +600,7 @@ void ReceiverService::finishSessionStats() {
 }
 
 void ReceiverService::updateCredentials() {
+    const GuiStep step("adresler ve QR");
     QStringList hosts = m_options.qrHosts;
     if (hosts.isEmpty() && m_net)
         hosts = m_net->addresses();
@@ -728,8 +749,13 @@ void ReceiverService::denyPending() {
 }
 
 void ReceiverService::stopSession() {
-    if (m_sessions)
-        apply(m_sessions->endSession(ByeReason::UserStop));
+    if (!m_sessions || !m_sessions->session())
+        return;
+    const auto control = m_sessions->session()->control;
+    const auto c = control ? m_conns.value(*control) : nullptr;
+    const bool answers = c && c->silentMs() < kSenderSilentMs;
+    qCInfo(lcRecv) << "oturum tahtadan bitirildi, gönderici" << (answers ? "bağlı" : "bağlı değil");
+    apply(m_sessions->stopByUser(steadyNow(), answers));
 }
 
 } // namespace yansit

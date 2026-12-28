@@ -168,7 +168,9 @@ Zaman damgası eşleme: `pts_alıcı = pts_gönderici + saat_ofseti + D`. `D` = 
 
 **Ağ arayüzleri:** `QNetworkInterface` → up + running + !loopback + IPv4 özel aralık (RFC1918 / link-local) adresler; Ethernet önce, sonra Wi-Fi, sonra diğerleri; QR'a en fazla 4 adres. Arayüz değişince (`QNetworkInformation` + 5 sn yoklama) QR yenilenir.
 
-**mDNS:** Avahi client API ile `_yansit._tcp` yayını (TXT: `v=1`, `name=`, `fp=` sertifika parmak izi ilk 16 bayt). Avahi yoksa sessizce devre dışı.
+**mDNS:** Avahi client API ile `_yansit._tcp` yayını (TXT: `v=1`, `name=`, `fp=` sertifika parmak izi ilk 16 bayt). Avahi yoksa sessizce devre dışı. Avahi çağrılarının her biri D-Bus yanıtını 25 sn'ye kadar bekleyebildiği için `MdnsPublisher` hepsini kendi iş parçacığında yapar; yalnız en yeni istek uygulanır.
+
+**Arayüz iş parçacığı kapanışı beklemez:** mDNS yayını ve boru hattı kapanışı arayüzde yapılmaz. Boru hattının kurulup başlatılması (`PLAYING`, ses aygıtının açılması) hâlâ arayüzdedir; orada takılma olursa `HangWatch` günlüğünde görünür. Boru hattı `CallbackLink` ile hemen ayrılır (sonra geri çağrı gelmez, istatistik kesinleşir), `PipelineCloser` ise onu ayrı iş parçacığında `GST_STATE_NULL`'a alır; aynı video öğesini veya ses aygıtını kullanacak yeni boru hattı eskisi kapanmadan kurulmaz, 3 sn'de kapanmayan bırakılır. `HangWatch` 2 sn yanıt vermeyen arayüzü o anki adımla (`GuiStep`) günlüğe yazar; `exitAtLatest` süreci en geç 3 sn'de bitirir. `GstGLQt6VideoItem` girdiye kapalıdır (`enabled: false`): GStreamer 1.22'de sink yokken gelen dokunuş öğenin kilidini tutulu bırakır.
 
 **Paketleme:** `debian/` (debhelper-compat 13). Çalışma bağımlılıkları: `${shlibs:Depends}`, `gstreamer1.0-plugins-base`, `-good`, `-bad`, `gstreamer1.0-qt6`, `gstreamer1.0-gl`, `qml6-module-qtquick`, `qml6-module-qtquick-controls`, `qml6-module-qtquick-layouts`, `qml6-module-qtquick-window`; Recommends: `gstreamer1.0-libav`, `intel-media-va-driver | i965-va-driver | mesa-va-drivers`, `avahi-daemon`. Masaüstü dosyası, hicolor ikonları, isteğe bağlı otomatik başlatma (`~/.config/autostart/` kullanıcı ayarıyla yazılır/silinir).
 

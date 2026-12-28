@@ -98,6 +98,14 @@ Actions SessionManager::onHello(ConnId conn, const Hello& hello, const Id16& ser
     }
 
     const bool byPairKey = verdict.trusted.has_value();
+    if (m_ended && m_ended->session.sender.deviceId == hello.deviceId) {
+        // The app reconnects with its key by itself after a long break. Once it knows, the next HELLO is the teacher's.
+        if (byPairKey && m_ended->byeMissed && now < m_ended->until) {
+            a = farewell(conn);
+            return a;
+        }
+        m_ended.reset();
+    }
     if (m_pending && m_pending->hello.deviceId == hello.deviceId) {
         a.close.push_back(m_pending->conn);
         m_pending.reset();
@@ -207,15 +215,22 @@ Actions SessionManager::onAttach(ConnId conn, const Attach& attach, const Id16& 
     if (*slot && **slot != conn)
         a.close.push_back(**slot);
     *slot = conn;
+    if (attach.streamKind == StreamKind::Video) {
+        m_session->hadVideo = true;
+        m_session->videoLostAt.reset();
+    }
     return result(0);
 }
 
-Actions SessionManager::onResume(ConnId conn, const Resume& resume, const Id16& serverNonce) {
+Actions SessionManager::onResume(ConnId conn, const Resume& resume, const Id16& serverNonce, Clock::time_point now) {
     Actions a;
-    const bool known = m_session && m_session->sessionId == resume.sessionId &&
-                       constantTimeEqual(resumeProof(m_session->resumeToken, resume.sessionId, serverNonce),
-                                         resume.proof);
-    if (!known) {
+    const auto matches = [&](const Session& s) {
+        return s.sessionId == resume.sessionId &&
+               constantTimeEqual(resumeProof(s.resumeToken, resume.sessionId, serverNonce), resume.proof);
+    };
+    if (m_ended && now < m_ended->until && matches(m_ended->session))
+        return farewell(conn);
+    if (!m_session || !matches(*m_session)) {
         a.send.emplace_back(conn, reject(RejectReason::SessionUnknown));
         a.close.push_back(conn);
         return a;
@@ -234,6 +249,8 @@ Actions SessionManager::onResume(ConnId conn, const Resume& resume, const Id16& 
     s.audio.reset();
     s.control = conn;
     s.controlLostAt.reset();
+    if (s.hadVideo)
+        s.videoLostAt = now;
     s.attachKey = randomArray<32>();
     s.resumeToken = randomArray<32>();
     a.send.emplace_back(conn, makeWelcome(s));
@@ -262,6 +279,7 @@ Actions SessionManager::onConnectionClosed(ConnId conn, Clock::time_point now) {
     if (s.control == conn) {
         s.control.reset();
         s.controlLostAt = now;
+        s.videoLostAt.reset();
         if (s.video)
             a.close.push_back(*s.video);
         if (s.audio)
@@ -270,6 +288,7 @@ Actions SessionManager::onConnectionClosed(ConnId conn, Clock::time_point now) {
         s.audio.reset();
     } else if (s.video == conn) {
         s.video.reset();
+        s.videoLostAt = now;
     } else if (s.audio == conn) {
         s.audio.reset();
     }
@@ -286,6 +305,36 @@ Actions SessionManager::endSession(std::uint8_t byeReason) {
     return a;
 }
 
+Actions SessionManager::stopByUser(Clock::time_point now, bool senderAnswers) {
+    if (m_session)
+        m_ended = Ended{*m_session, now + m_policy.endedMemory, !senderAnswers || !m_session->control};
+    return endSession(ByeReason::UserStop);
+}
+
+Actions SessionManager::farewell(ConnId conn) {
+    Session& s = m_ended->session;
+    s.attachKey = randomArray<32>();
+    s.resumeToken = randomArray<32>(); // the sender may resume once more before it reads the BYE
+    m_ended->byeMissed = false;
+    Bye bye;
+    bye.reason = ByeReason::UserStop;
+    Actions a;
+    a.send.emplace_back(conn, makeWelcome(s));
+    a.send.emplace_back(conn, bye);
+    a.close.push_back(conn);
+    return a;
+}
+
+std::optional<SessionManager::Clock::time_point> SessionManager::reconnectDeadline(Clock::time_point now) const {
+    if (!m_session)
+        return std::nullopt;
+    if (m_session->controlLostAt)
+        return *m_session->controlLostAt + m_policy.resumeWindow;
+    if (m_session->videoLostAt && now - *m_session->videoLostAt >= m_policy.videoGrace)
+        return *m_session->videoLostAt + m_policy.videoGrace + m_policy.resumeWindow;
+    return std::nullopt;
+}
+
 Actions SessionManager::tick(Clock::time_point now) {
     Actions a;
     if (m_pending && now >= m_pending->deadline) {
@@ -293,8 +342,10 @@ Actions SessionManager::tick(Clock::time_point now) {
         a.close.push_back(m_pending->conn);
         m_pending.reset();
     }
-    if (m_session && m_session->controlLostAt && now - *m_session->controlLostAt >= m_policy.resumeWindow)
-        a.merge(closeSession(std::nullopt));
+    if (const auto deadline = reconnectDeadline(now); deadline && now >= *deadline)
+        a.merge(closeSession(ByeReason::Timeout)); // sent only if CONTROL lives and just the picture is gone
+    if (m_ended && now >= m_ended->until)
+        m_ended.reset();
     return a;
 }
 
