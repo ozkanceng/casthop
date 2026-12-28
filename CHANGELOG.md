@@ -6,8 +6,14 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ### Eklendi / Added
 - **Kopma ekranı (Pardus ve Windows alıcı):** Bağlantı kopunca son görüntü karartılır, geri sayım ve **Bitir** ile **Tam ekrandan çık** düğmeleri hemen gelir; süre dolunca QR ekranı açılır. Yalnız görüntü bağlantısı koptuğunda da 3 sn sonra aynı ekran çıkar; önce son kare uyarısız dururdu.
+- **"Bağlanıyor" ekranı ne yaptığını yazar (Android, iPhone ve iPad):** Hatırlanan tahtada kayıtlı adres deneniyor, ağda aranıyor veya yeni adresi bulundu.
 
 ### Düzeltildi / Fixed
+- **Hatırlanan tahtaya ilk dokunuşta bağlanamama (Android, iPhone ve iPad):**
+  - Tahtanın adresi değiştiyse deneme 15 sn yerine 60 sn sürer; "farklı ağ" hatası erken çıkmaz.
+  - Eski adresi başka bir tahta aldıysa "Güvenlik denetimi başarısız" hatası çıkmaz, doğru tahta aranmaya devam eder.
+  - Telefon hotspot'unda tahta kendini duyuramıyorsa hotspot'un adresleri tek tek denenir. Okul ağında bu tarama yapılmaz.
+  - iPhone ve iPad'de ağda arama artık ilk denemeyle birlikte başlar ve 8 sn sürer (önce sonradan başlıyor, 3,5 sn sürüyordu). Kayıtlı adreslerden yalnız biri reddettiğinde de tahta kapalı sayılmaz.
 - **Bağlantı kopunca tahtanın donması ve yalnız "zorla kapat" ile kapanması (Pardus):**
   - Oturum bittikten sonra bekleme ekranına dokunmak programı kalıcı olarak kilitliyordu (GStreamer 1.22'nin video öğesindeki bir hata). Video öğesi artık dokunma almaz.
   - Tabletin hotspot'u kapanınca ağ adı yayını (Avahi) yanıt vermezse arayüz çağrı başına 25 sn'ye kadar bekliyordu. Yayın artık ayrı iş parçacığında yapılır.

@@ -412,7 +412,7 @@ private struct SessionView: View {
     @ViewBuilder private func broadcast(_ status: BroadcastStatus) -> some View {
         switch status.phase {
         case .connecting:
-            ConnectionStepperCard(boardName: status.receiverName, activeStep: 0, onCancel: { model.stop() })
+            ConnectionStepperCard(boardName: status.receiverName, activeStep: 0, search: status.search, onCancel: { model.stop() })
         case .waitingApproval:
             ConnectionStepperCard(boardName: status.receiverName, activeStep: 1, waitingApproval: true, onCancel: { model.stop() })
         case .starting:

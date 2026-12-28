@@ -65,6 +65,8 @@ Kabul: takılmış Avahi ve takılmış boru hattıyla arayüz 200 ms içinde ya
 
 ### Paket 2 — Kayıtlı tahtaya bağlanma (`android/`, `apple/`)
 
+**Durum (2026-12-28):** Kodlandı. iOS'ta planda olmayan bir kusur daha düzeltildi: kayıtlı adreslerden yalnız biri reddettiğinde sonuç "CastHop kapalı", biri başka tahtaysa "güvenlik" sayılıyordu. Kalan: gerçek hotspot denetimi (`docs/TESTING.md`, "Hatırlanan tahtaya ilk dokunuş" 1–3 ve 16–18).
+
 1. Kayıtlı tahtada "farklı ağ" ve "yanlış tahta" sonuçları, mDNS taze adres vermediği sürece 60 sn'lik pencerede yeniden denenir. QR, kod ve IP davranışı değişmez.
 2. iOS'ta mDNS araması ilk denemeyle aynı anda başlar ve 8 sn sürer; yeni adres bulununca eski adresler bırakılır.
 3. Hotspot'ta (telefon hotspot sahibi veya hotspot istemcisi) mDNS boş dönerse yerel /24 içinde 47800 taranır. Eşzamanlılık ve süre sınırlıdır; yalnız kayıtlı parmak izi eşleşen tahtaya anahtar kanıtı gönderilir. Okul ağında çalışmaz; hotspot olduğu kesin değilse tarama yapılmaz.

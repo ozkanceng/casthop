@@ -68,38 +68,52 @@ public final class ReceiverBrowser: @unchecked Sendable {
         return "CastHop"
     }
 
-    /// The receiver whose certificate starts with `fingerprint`, if it appears within `timeoutMs`.
+    /// The receiver whose certificate starts with `fingerprint`, if it appears within `timeoutMs`. Cancelling the task
+    /// ends the search.
     public static func find(fingerprint: Data, timeoutMs: Int) async -> DiscoveredReceiver? {
         let browser = ReceiverBrowser()
         let once = Once<DiscoveredReceiver?>()
-        return await withCheckedContinuation { continuation in
-            once.continuation = continuation
-            browser.onChange = { found in
-                if let hit = found.first(where: { fingerprint.starts(with: $0.fingerprintPrefix) }) { once.finish(hit) }
+        let hit = await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                guard once.begin(continuation) else {
+                    continuation.resume(returning: nil)
+                    return
+                }
+                browser.onChange = { found in
+                    if let hit = found.first(where: { fingerprint.starts(with: $0.fingerprintPrefix) }) { once.finish(hit) }
+                }
+                browser.queue.asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) { once.finish(nil) }
+                browser.start()
             }
-            browser.queue.asyncAfter(deadline: .now() + .milliseconds(timeoutMs)) { once.finish(nil) }
-            browser.start()
-        }.also { _ in browser.stop() }
+        } onCancel: {
+            once.finish(nil)
+        }
+        browser.stop()
+        return hit
     }
 }
 
 private final class Once<T>: @unchecked Sendable {
     private let lock = NSLock()
-    var continuation: CheckedContinuation<T, Never>?
+    private var continuation: CheckedContinuation<T, Never>?
+    private var finished = false
+
+    /// False if it was finished before it began.
+    func begin(_ c: CheckedContinuation<T, Never>) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !finished else { return false }
+        continuation = c
+        return true
+    }
 
     func finish(_ value: T) {
         lock.lock()
+        finished = true
         let c = continuation
         continuation = nil
         lock.unlock()
         c?.resume(returning: value)
-    }
-}
-
-private extension Optional {
-    func also(_ body: (Self) -> Void) -> Self {
-        body(self)
-        return self
     }
 }
 
@@ -133,10 +147,80 @@ enum ConnectRetry {
     }
 }
 
+/// What finding a remembered receiver needs from the network. A test stands in for parts of it.
+struct ReceiverNetwork: Sendable {
+    var connect: @Sendable ([String], UInt16, Data) async -> PinnedTLS.ConnectFirstResult = {
+        await ConnectFlow.connectDirect(hosts: $0, port: $1, fingerprint: $2)
+    }
+    var find: @Sendable (Data, Int) async -> DiscoveredReceiver? = { await ReceiverBrowser.find(fingerprint: $0, timeoutMs: $1) }
+    /// Every address of the phone hotspot this device is on. Empty on any network that is not surely a hotspot.
+    var hotspotHosts: @Sendable () async -> [String] = { await PhoneHotspot.hosts() }
+    var scan: @Sendable ([String], UInt16, Data) async -> PinnedTLS.ConnectFirstResult = {
+        await ConnectFlow.scan(hosts: $0, port: $1, fingerprint: $2)
+    }
+    /// A hotspot's multicast and a board's Wi-Fi in power saving can take several seconds to answer.
+    var lookupMs = 8000
+    /// On a hotspot Bonjour gets this long before the addresses are tried one by one; it goes on meanwhile.
+    var scanAfterMs = 4500
+}
+
+/// The attempts Bonjour can make pointless by finding the receiver elsewhere.
+private final class Races: @unchecked Sendable {
+    typealias Race = Task<PinnedTLS.ConnectFirstResult, Never>
+    private let lock = NSLock()
+    private let saved: Race
+    private var scan: Race?
+    private var isFound = false
+
+    init(_ saved: Race) { self.saved = saved }
+
+    func found(at hosts: [String], tried: [String]) {
+        lock.lock()
+        isFound = true
+        let scan = scan
+        lock.unlock()
+        if !hosts.isEmpty, Set(hosts).isDisjoint(with: tried) { saved.cancel() }
+        scan?.cancel()
+    }
+
+    func scanning(_ race: Race) {
+        lock.lock()
+        scan = race
+        let stop = isFound
+        lock.unlock()
+        if stop { race.cancel() }
+    }
+
+    func cancel() {
+        saved.cancel()
+        lock.lock()
+        isFound = true
+        let scan = scan
+        lock.unlock()
+        scan?.cancel()
+    }
+
+    /// The result of `lookup` if it comes within `timeoutMs`; the lookup goes on otherwise.
+    func awaitFound(_ lookup: Task<DiscoveredReceiver?, Never>, timeoutMs: Int) async -> DiscoveredReceiver? {
+        let once = Once<DiscoveredReceiver?>()
+        return await withCheckedContinuation { continuation in
+            _ = once.begin(continuation)
+            Task { once.finish(await lookup.value) }
+            Task {
+                try? await Task.sleep(nanoseconds: UInt64(max(0, timeoutMs)) * 1_000_000)
+                once.finish(nil)
+            }
+        }
+    }
+}
+
 /// Finding the receiver and authenticating, with the failure already put in the teacher's terms.
 public enum ConnectFlow {
-    private static let lookupTimeoutMs = 3500
     private static let connectTimeoutMs = 5000
+    /// Long enough for one repeated SYN (after 1 s) to a receiver whose Wi-Fi sleeps, and its TLS handshake.
+    private static let scanTimeoutMs = 1500
+    /// 254 addresses in about 6 s.
+    private static let scanParallel = 64
     private static let transientRetryDelayNs: UInt64 = 350_000_000
     private static let connectQueue = DispatchQueue(label: "casthop.connect.flow", qos: .userInteractive)
 
@@ -147,21 +231,15 @@ public enum ConnectFlow {
         var freshHosts: [String]
     }
 
-    private static func connectDirect(
-        hosts: [String],
-        port: UInt16,
-        fingerprint: Data?,
-        fingerprintPrefix: Data? = nil
-    ) async -> PinnedTLS.ConnectFirstResult {
-        let ordered = PinnedTLS.prioritizeHosts(hosts)
-        return await PinnedTLS.connectFirst(
-            hosts: ordered,
-            port: port,
-            expected: fingerprint,
-            expectedPrefix: fingerprintPrefix,
-            queue: connectQueue,
-            timeoutMs: connectTimeoutMs
-        )
+    static func connectDirect(hosts: [String], port: UInt16, fingerprint: Data?) async -> PinnedTLS.ConnectFirstResult {
+        await PinnedTLS.connectFirst(hosts: PinnedTLS.prioritizeHosts(hosts), port: port, expected: fingerprint,
+                                     queue: connectQueue, timeoutMs: connectTimeoutMs)
+    }
+
+    /// `connectDirect` for the many addresses of a hotspot: a few at a time and with a short patience.
+    static func scan(hosts: [String], port: UInt16, fingerprint: Data) async -> PinnedTLS.ConnectFirstResult {
+        await PinnedTLS.connectFirst(hosts: hosts, port: port, expected: fingerprint, queue: connectQueue,
+                                     timeoutMs: scanTimeoutMs, maxParallel: scanParallel)
     }
 
     private static func mapConnectFailure(
@@ -176,9 +254,10 @@ public enum ConnectFlow {
         return manual ? .clientIsolation : .unreachable
     }
 
-    /// Establishes a verified TLS link directly (no separate raw TCP probe), falling back to Bonjour on DHCP IP changes
-    /// (including `ECONNREFUSED` and `fingerprintMismatch`) and retrying once on cold ARP / Wi-Fi wake timeouts.
-    private static func establish(for target: ConnectTarget, store: SharedStore) async -> Result<EstablishedLink, MirrorFailure> {
+    /// Establishes a verified TLS link directly (no separate raw TCP probe), retrying once on cold ARP / Wi-Fi wake
+    /// timeouts. A remembered receiver is also looked for at other addresses (`findRemembered`).
+    private static func establish(for target: ConnectTarget, store: SharedStore, network: ReceiverNetwork,
+                                  onSearch: @escaping @Sendable (SearchStep) -> Void) async -> Result<EstablishedLink, MirrorFailure> {
         switch target {
         case .qr(let qr):
             var first = await connectDirect(hosts: qr.hosts, port: qr.port, fingerprint: qr.certFingerprint)
@@ -230,62 +309,86 @@ public enum ConnectFlow {
             }
 
         case .remembered(let r):
-            var lastRefused = false
-            var lastMismatch: TransportError?
-            var lastIncompatible = false
+            return await findRemembered(r, store: store, network: network, onSearch: onSearch)
+        }
+    }
 
-            if !r.hosts.isEmpty {
-                switch await connectDirect(hosts: r.hosts, port: r.port, fingerprint: r.fingerprint) {
-                case .connected(let host, let conn):
-                    return .success(EstablishedLink(
-                        endpoint: ReceiverEndpoint(host: host, port: r.port, fingerprint: r.fingerprint),
-                        connection: conn,
-                        connectedHost: host,
-                        freshHosts: r.hosts
-                    ))
-                case .failed(let refused, let mismatch, let incompatible):
-                    lastRefused = refused
-                    lastMismatch = mismatch
-                    lastIncompatible = incompatible
-                    if incompatible { return .failure(.incompatible) }
-                }
+    /// One round of finding a remembered receiver (mirrors Android `RememberedBoardSearch`). Its stored address is often out
+    /// of date: a phone hotspot hands out new addresses each time it is turned on, and a school network may have given the
+    /// old one to another board. So Bonjour runs next to the stored addresses, and on a hotspot that carries no multicast
+    /// the few addresses of that hotspot are tried one by one. Wherever it is found, it has to show its own certificate.
+    private static func findRemembered(_ r: RememberedReceiver, store: SharedStore, network: ReceiverNetwork,
+                                       onSearch: @escaping @Sendable (SearchStep) -> Void) async -> Result<EstablishedLink, MirrorFailure> {
+        func link(_ host: String, _ connection: PinnedConnection, _ hosts: [String]) -> Result<EstablishedLink, MirrorFailure> {
+            .success(EstablishedLink(endpoint: ReceiverEndpoint(host: host, port: r.port, fingerprint: r.fingerprint),
+                                     connection: connection, connectedHost: host, freshHosts: hosts))
+        }
+        onSearch(.savedAddress)
+        let startUs = MonotonicClock.nowUs()
+        let saved = Task { await network.connect(r.hosts, r.port, r.fingerprint) }
+        let races = Races(saved)
+        let lookup = Task {
+            let found = await network.find(r.fingerprint, network.lookupMs)
+            if let found { races.found(at: found.hosts, tried: r.hosts) }
+            return found
+        }
+        defer { lookup.cancel() }
+
+        return await withTaskCancellationHandler {
+            let savedResult = await saved.value
+            var refused = false
+            var mismatched = false
+            switch savedResult {
+            case .connected(let host, let connection): return link(host, connection, r.hosts)
+            case .failed(_, _, incompatible: true): return .failure(.incompatible)
+            case .failed(let wasRefused, let mismatch, _):
+                refused = wasRefused
+                mismatched = mismatch != nil
             }
+            if Task.isCancelled { return .failure(.unreachable) }
 
-            // The address may have changed since the pairing (timeout, REFUSED, or another board took the old DHCP IP).
-            if let found = await ReceiverBrowser.find(fingerprint: r.fingerprint, timeoutMs: lookupTimeoutMs) {
-                if !found.hosts.isEmpty {
-                    if case .connected(let host, let conn) = await connectDirect(hosts: found.hosts, port: r.port, fingerprint: r.fingerprint) {
-                        store.updateHosts(found.hosts, port: r.port, fingerprint: r.fingerprint, preferredHost: host)
-                        return .success(EstablishedLink(
-                            endpoint: ReceiverEndpoint(host: host, port: r.port, fingerprint: r.fingerprint),
-                            connection: conn,
-                            connectedHost: host,
-                            freshHosts: found.hosts
-                        ))
+            onSearch(.network)
+            let scanHosts = await network.hotspotHosts()
+            var found: DiscoveredReceiver?
+            if scanHosts.isEmpty {
+                found = await lookup.value
+            } else {
+                let elapsedMs = Int((MonotonicClock.nowUs() - startUs) / 1000)
+                found = await races.awaitFound(lookup, timeoutMs: network.scanAfterMs - elapsedMs)
+                if found == nil, !Task.isCancelled {
+                    let scan = Task { await network.scan(scanHosts, r.port, r.fingerprint) }
+                    races.scanning(scan)
+                    if case .connected(let host, let connection) = await scan.value {
+                        store.updateHosts([host], port: r.port, fingerprint: r.fingerprint, preferredHost: host)
+                        return link(host, connection, [host])
                     }
-                }
-                return .success(EstablishedLink(
-                    endpoint: ReceiverEndpoint(endpoint: found.endpoint, fingerprint: r.fingerprint),
-                    connection: nil,
-                    connectedHost: nil,
-                    freshHosts: found.hosts
-                ))
-            }
-
-            // Cold ARP / Wi-Fi power-save wake-up retry once on transient failure.
-            if !r.hosts.isEmpty, !lastRefused, lastMismatch == nil, !lastIncompatible {
-                try? await Task.sleep(nanoseconds: transientRetryDelayNs)
-                if case .connected(let host, let conn) = await connectDirect(hosts: r.hosts, port: r.port, fingerprint: r.fingerprint) {
-                    return .success(EstablishedLink(
-                        endpoint: ReceiverEndpoint(host: host, port: r.port, fingerprint: r.fingerprint),
-                        connection: conn,
-                        connectedHost: host,
-                        freshHosts: r.hosts
-                    ))
+                    found = await lookup.value
                 }
             }
 
-            return .failure(mapConnectFailure(refused: lastRefused, fingerprintMismatch: lastMismatch, incompatible: lastIncompatible))
+            guard let found, !Task.isCancelled else {
+                // Not located: a certificate seen at the old address is another receiver's (DHCP), no reason to give up.
+                return .failure(mismatched ? .unreachable : refused ? .refused : .unreachable)
+            }
+            onSearch(.newAddress)
+            if !found.hosts.isEmpty {
+                switch await network.connect(found.hosts, r.port, r.fingerprint) {
+                case .connected(let host, let connection):
+                    store.updateHosts(found.hosts, port: r.port, fingerprint: r.fingerprint, preferredHost: host)
+                    return link(host, connection, found.hosts)
+                case .failed(_, .some, _): return .failure(.wrongReceiver)
+                case .failed: break
+                }
+            }
+            return .success(EstablishedLink(
+                endpoint: ReceiverEndpoint(endpoint: found.endpoint, fingerprint: r.fingerprint),
+                connection: nil,
+                connectedHost: nil,
+                freshHosts: found.hosts
+            ))
+        } onCancel: {
+            lookup.cancel()
+            races.cancel()
         }
     }
 
@@ -298,11 +401,20 @@ public enum ConnectFlow {
     /// Tries again while the receiver cannot be reached (`ConnectRetry`); cancelling the task ends that. `store` loses a
     /// pairing the receiver no longer knows.
     public static func open(target: ConnectTarget, device: DeviceInfo, requestPairing: Bool, store: SharedStore,
+                            onSearch: @escaping @Sendable (SearchStep) -> Void = { _ in },
                             onPending: @escaping @Sendable (UInt32) -> Void = { _ in }) async -> Result<Session, MirrorFailure> {
+        await open(target: target, device: device, requestPairing: requestPairing, store: store, network: ReceiverNetwork(),
+                   onSearch: onSearch, onPending: onPending)
+    }
+
+    static func open(target: ConnectTarget, device: DeviceInfo, requestPairing: Bool, store: SharedStore,
+                     network: ReceiverNetwork, onSearch: @escaping @Sendable (SearchStep) -> Void = { _ in },
+                     onPending: @escaping @Sendable (UInt32) -> Void = { _ in }) async -> Result<Session, MirrorFailure> {
         let startUs = MonotonicClock.nowUs()
         var current = target
         while true {
-            switch await openOnce(target: current, device: device, requestPairing: requestPairing, store: store, onPending: onPending) {
+            switch await openOnce(target: current, device: device, requestPairing: requestPairing, store: store, network: network,
+                                  onSearch: onSearch, onPending: onPending) {
             case .success(let session): return .success(session)
             case .failure(let attempt):
                 let elapsedMs = Int((MonotonicClock.nowUs() - startUs) / 1000)
@@ -322,6 +434,7 @@ public enum ConnectFlow {
     }
 
     private static func openOnce(target: ConnectTarget, device: DeviceInfo, requestPairing: Bool, store: SharedStore,
+                                 network: ReceiverNetwork, onSearch: @escaping @Sendable (SearchStep) -> Void,
                                  onPending: @escaping @Sendable (UInt32) -> Void) async -> Result<Session, AttemptFailure> {
         func failed(_ failure: MirrorFailure, retryable: Bool = false) -> Result<Session, AttemptFailure> {
             .failure(AttemptFailure(failure: failure, retryable: retryable))
@@ -329,7 +442,7 @@ public enum ConnectFlow {
         var reusable = false
         if case .remembered = target { reusable = true } // a pairing key can be sent again
         let link: EstablishedLink
-        switch await establish(for: target, store: store) {
+        switch await establish(for: target, store: store, network: network, onSearch: onSearch) {
         case .success(let l): link = l
         case .failure(let failure): return failed(failure, retryable: true)
         }

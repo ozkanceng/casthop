@@ -3,6 +3,7 @@ import CastHopReceiver
 @testable import CastHopSender
 import CastHopTransport
 import Foundation
+import Network
 import XCTest
 
 /// Live loopback TLS 1.3 end-to-end reliability tests exercising real `ReceiverService` + `ConnectFlow` + `PinnedTLS`.
@@ -201,4 +202,149 @@ final class ConnectionReliabilityE2ETests: XCTestCase {
             XCTAssertNil(ConnectRetry.pauseMs(after: failure, elapsedMs: 0), "\(failure)")
         }
     }
+
+    // MARK: A remembered receiver that is no longer at its stored address
+
+    private struct Paired {
+        var store: SharedStore
+        var device: DeviceInfo
+        var receiver: RememberedReceiver
+    }
+
+    /// Pairs over loopback, then stores `hosts` as the only known addresses.
+    private func pairedReceiver(port: UInt16, snapshot: ReceiverSnapshot, movedFrom hosts: [String]) async throws -> Paired {
+        let store = makeStore()
+        let dev = device(store)
+        let result = await ConnectFlow.pair(target: .qr(try QrPayload.parse(snapshot.qrUri)), device: dev, store: store, nowMs: 1000)
+        var receiver = try result.get()
+        receiver.hosts = hosts
+        return Paired(store: store, device: dev, receiver: receiver)
+    }
+
+    private func found(_ receiver: RememberedReceiver, hosts: [String]) -> DiscoveredReceiver {
+        DiscoveredReceiver(name: "ETAP", endpoint: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: receiver.port)!),
+                           fingerprintPrefix: receiver.fingerprint.prefix(16), hosts: hosts)
+    }
+
+    private func finish(_ result: Result<Session, MirrorFailure>, file: StaticString = #filePath, line: UInt = #line) async {
+        switch result {
+        case .success(let s):
+            await s.control.sendAndWait(.bye(reason: ByeReason.userStop), timeoutMs: 250)
+            s.control.close()
+        case .failure(let f): XCTFail("Not connected: \(f)", file: file, line: line)
+        }
+    }
+
+    private final class Log<T>: @unchecked Sendable {
+        private let lock = NSLock()
+        private var values: [T] = []
+        func add(_ v: T) { lock.withLock { values.append(v) } }
+        var all: [T] { lock.withLock { values } }
+    }
+
+    /// The hotspot came back with another subnet: Bonjour runs from the start and the old address is not waited for.
+    func testNewHotspotAddressIsUsedWithoutWaitingForTheOldOne() async throws {
+        let port = try freePort()
+        let (_, snap) = try startReceiver(port: port, name: "ETAP-Moved")
+        let p = try await pairedReceiver(port: port, snapshot: snap, movedFrom: [Self.silentHost])
+        var network = ReceiverNetwork()
+        let hit = found(p.receiver, hosts: ["127.0.0.1"])
+        network.find = { _, _ in
+            try? await Task.sleep(nanoseconds: 300_000_000)
+            return hit
+        }
+        network.hotspotHosts = { [] }
+        let steps = Log<SearchStep>()
+        let startUs = MonotonicClock.nowUs()
+        let result = await ConnectFlow.open(target: .remembered(p.receiver), device: p.device, requestPairing: false,
+                                            store: p.store, network: network, onSearch: { steps.add($0) })
+        XCTAssertLessThan(MonotonicClock.nowUs() - startUs, 3_000_000)
+        XCTAssertEqual(steps.all, [.savedAddress, .network, .newAddress])
+        XCTAssertEqual(p.store.receivers().first?.hosts.first, "127.0.0.1")
+        await finish(result)
+    }
+
+    /// DHCP gave the old address to another board and this one shows up only in the second round.
+    func testAnotherBoardAtTheOldAddressIsNotTheEnd() async throws {
+        let port = try freePort()
+        let (_, snap) = try startReceiver(port: port, name: "ETAP-Mine")
+        let (_, other) = try startReceiver(port: try freePort(), name: "ETAP-Other")
+        let p = try await pairedReceiver(port: port, snapshot: snap, movedFrom: ["10.0.0.9"])
+        let otherFingerprint = try QrPayload.parse(other.qrUri).certFingerprint
+        var network = ReceiverNetwork()
+        network.connect = { hosts, port, fingerprint in
+            hosts == ["10.0.0.9"]
+                ? .failed(refused: false, fingerprintMismatch: .fingerprintMismatch(expected: fingerprint, actual: otherFingerprint), incompatible: false)
+                : await ConnectFlow.connectDirect(hosts: hosts, port: port, fingerprint: fingerprint)
+        }
+        let searches = Log<Int>()
+        let hit = found(p.receiver, hosts: ["127.0.0.1"])
+        network.find = { _, _ in
+            searches.add(1)
+            return searches.all.count < 2 ? nil : hit
+        }
+        network.hotspotHosts = { [] }
+        await finish(await ConnectFlow.open(target: .remembered(p.receiver), device: p.device, requestPairing: false,
+                                            store: p.store, network: network))
+        XCTAssertEqual(searches.all.count, 2)
+    }
+
+    /// Bonjour names this address, so a different certificate there is a warning and not an old address.
+    func testWrongCertificateAtTheFoundAddressIsShown() async throws {
+        let (_, snap) = try startReceiver(port: try freePort(), name: "ETAP-Mine")
+        let otherPort = try freePort()
+        _ = try startReceiver(port: otherPort, name: "ETAP-Other")
+        var p = try await pairedReceiver(port: otherPort, snapshot: snap, movedFrom: ["127.0.0.1"])
+        p.receiver.port = otherPort
+        var network = ReceiverNetwork()
+        let hit = found(p.receiver, hosts: ["127.0.0.1"])
+        network.find = { _, _ in hit }
+        network.hotspotHosts = { [] }
+        let result = await ConnectFlow.open(target: .remembered(p.receiver), device: p.device, requestPairing: false,
+                                            store: p.store, network: network)
+        guard case .failure(.wrongReceiver) = result else { return XCTFail("\(result)") }
+    }
+
+    func testHotspotWithoutBonjourIsScanned() async throws {
+        let port = try freePort()
+        let (_, snap) = try startReceiver(port: port, name: "ETAP-Hotspot")
+        let p = try await pairedReceiver(port: port, snapshot: snap, movedFrom: [])
+        var network = ReceiverNetwork()
+        network.find = { _, timeoutMs in
+            try? await Task.sleep(nanoseconds: UInt64(timeoutMs) * 1_000_000)
+            return nil
+        }
+        network.scanAfterMs = 200
+        // More addresses than are tried at a time; the receiver is the last one.
+        network.hotspotHosts = { (1...80).map { "10.255.255.\($0)" } + ["127.0.0.1"] }
+        await finish(await ConnectFlow.open(target: .remembered(p.receiver), device: p.device, requestPairing: false,
+                                            store: p.store, network: network))
+        XCTAssertEqual(p.store.receivers().first?.hosts.first, "127.0.0.1")
+    }
+
+    func testCancellingEndsTheSearchAtOnce() async throws {
+        let store = makeStore()
+        let r = RememberedReceiver(name: "ETAP", hosts: [Self.silentHost], port: 47800, fingerprint: Data(repeating: 7, count: 32),
+                                   keyId: Data(repeating: 1, count: 16), pairKey: Data(repeating: 2, count: 32), lastUsedMs: 1)
+        let dev = device(store)
+        let connecting = Task {
+            await ConnectFlow.open(target: .remembered(r), device: dev, requestPairing: false, store: store)
+        }
+        try await Task.sleep(nanoseconds: 500_000_000)
+        let startUs = MonotonicClock.nowUs()
+        connecting.cancel()
+        if case .success = await connecting.value { XCTFail("Nobody listens") }
+        XCTAssertLessThan(MonotonicClock.nowUs() - startUs, 1_000_000)
+    }
+
+    /// One stored address refuses, the other is silent: the receiver may be asleep, so it is not "CastHop is closed".
+    func testOneRefusingAddressDoesNotDecideForTheOthers() async throws {
+        let result = await PinnedTLS.connectFirst(hosts: ["127.0.0.1", Self.silentHost], port: try freePort(),
+                                                  expected: Data(repeating: 7, count: 32),
+                                                  queue: DispatchQueue(label: "casthop.test.refused"), timeoutMs: 700)
+        guard case .failed(refused: false, _, _) = result else { return XCTFail("\(result)") }
+    }
+
+    /// Non-routable: never answers.
+    private static let silentHost = "10.255.255.1"
 }

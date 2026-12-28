@@ -16,9 +16,12 @@ import java.io.FileInputStream
 import java.io.IOException
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.nio.file.Files
 import java.security.KeyStore
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import javax.net.SocketFactory
 import javax.net.ssl.KeyManagerFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLServerSocket
@@ -180,4 +183,41 @@ class PinnedTlsConnectFirstTest {
         assertNull((result as ConnectFirstResult.Failed).fingerprintMismatch)
     }
 
+    @Test
+    fun manyAddressesTakeTurnsAndTheBoardIsFound() {
+        val active = AtomicInteger(0)
+        val most = AtomicInteger(0)
+        val tried = AtomicInteger(0)
+        val factory = object : SocketFactory() {
+            override fun createSocket(): Socket = object : Socket() {
+                private val open = AtomicBoolean(true)
+                init {
+                    tried.incrementAndGet()
+                    most.accumulateAndGet(active.incrementAndGet(), ::maxOf)
+                }
+                override fun close() {
+                    if (open.compareAndSet(true, false)) active.decrementAndGet()
+                    super.close()
+                }
+            }
+            override fun createSocket(host: String?, port: Int): Socket = error("not used")
+            override fun createSocket(host: String?, port: Int, local: InetAddress?, localPort: Int): Socket = error("not used")
+            override fun createSocket(host: InetAddress?, port: Int): Socket = error("not used")
+            override fun createSocket(host: InetAddress?, port: Int, local: InetAddress?, localPort: Int): Socket = error("not used")
+        }
+        val result = PinnedTls.connectFirst(
+            hosts = (1..40).map { "10.255.255.$it" } + "127.0.0.1",
+            port = boardA.port,
+            expectedFingerprint = boardA.fingerprint,
+            connectTimeoutMs = 150,
+            handshakeTimeoutMs = 3000,
+            socketFactoryProvider = { factory },
+            maxParallel = 8,
+        )
+        assertTrue(result is ConnectFirstResult.Connected, "expected Connected, got $result")
+        assertEquals("127.0.0.1", (result as ConnectFirstResult.Connected).host)
+        assertEquals(41, tried.get())
+        assertTrue(most.get() <= 8, "at most 8 at a time, was ${most.get()}")
+        result.socket.close()
+    }
 }

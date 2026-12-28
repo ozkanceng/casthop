@@ -242,6 +242,13 @@ public enum BroadcastPhase: String, Codable, Sendable {
     case ended
 }
 
+/// What `ConnectFlow` is doing to reach a remembered receiver.
+public enum SearchStep: String, Codable, Sendable {
+    case savedAddress
+    case network
+    case newAddress
+}
+
 public enum AudioStatus: String, Codable, Sendable {
     case on
     case offSetting
@@ -296,6 +303,8 @@ public struct BroadcastStats: Codable, Equatable, Sendable {
 /// What the extension tells the app.
 public struct BroadcastStatus: Codable, Equatable, Sendable {
     public var phase = BroadcastPhase.idle
+    /// While `phase` is `connecting`.
+    public var search: SearchStep?
     public var receiverName = ""
     public var paused = false
     public var reconnecting = false

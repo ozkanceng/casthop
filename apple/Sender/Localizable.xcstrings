@@ -1208,6 +1208,23 @@
         }
       }
     },
+    "Found at a new address, connecting…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Found at a new address, connecting…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni adresi bulundu, bağlanılıyor…"
+          }
+        }
+      }
+    },
     "Frame rate": {
       "extractionState": "manual",
       "localizations": {
@@ -1442,6 +1459,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Yerel ağ"
+          }
+        }
+      }
+    },
+    "Looking for the board on the network…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Looking for the board on the network…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tahta ağda aranıyor…"
           }
         }
       }
@@ -3278,6 +3312,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tekrar dene"
+          }
+        }
+      }
+    },
+    "Trying the saved address…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trying the saved address…"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlı adres deneniyor…"
           }
         }
       }

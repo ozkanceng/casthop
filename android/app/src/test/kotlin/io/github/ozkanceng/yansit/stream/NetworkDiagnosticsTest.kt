@@ -68,4 +68,33 @@ class NetworkDiagnosticsTest {
         )
         assertEquals(listOf("192.168.43.88", "10.0.1.24", "192.168.1.10"), ordered)
     }
+
+    @Test
+    fun recognisesOnlyCertainPhoneHotspots() {
+        fun hotspot(address: String, prefix: Int, gateway: String, metered: Boolean) =
+            NetworkDiagnostics.isHotspotClient(ip(address), prefix, ip(gateway), metered)
+
+        assertTrue(hotspot("172.20.10.4", 28, "172.20.10.1", metered = false)) // iPhone
+        assertTrue(hotspot("192.168.43.88", 24, "192.168.43.1", metered = true)) // Android up to 10
+        assertTrue(hotspot("10.142.87.20", 24, "10.142.87.213", metered = true)) // Android 11+
+
+        assertFalse(hotspot("192.168.1.50", 24, "192.168.1.1", metered = false)) // school or home router
+        assertFalse(hotspot("192.168.1.50", 24, "192.168.1.1", metered = true)) // the same, set to metered by hand
+        assertFalse(hotspot("192.168.1.50", 24, "192.168.1.254", metered = true))
+        assertFalse(hotspot("192.168.43.88", 24, "192.168.43.1", metered = false))
+        assertFalse(hotspot("10.4.12.20", 16, "10.4.200.9", metered = true)) // large school network
+        assertFalse(hotspot("10.4.12.20", 22, "10.4.12.77", metered = true))
+        assertFalse(hotspot("172.20.10.4", 16, "172.20.10.1", metered = false))
+    }
+
+    @Test
+    fun listsTheOtherAddressesOfASmallSubnet() {
+        val iphone = NetworkDiagnostics.subnetHosts(ip("172.20.10.4"), 28)
+        assertEquals(13, iphone.size)
+        assertEquals("172.20.10.1", iphone.first())
+        assertEquals("172.20.10.14", iphone.last())
+        assertFalse("172.20.10.4" in iphone)
+        assertEquals(253, NetworkDiagnostics.subnetHosts(ip("192.168.43.1"), 24).size)
+        assertEquals(emptyList<String>(), NetworkDiagnostics.subnetHosts(ip("10.4.12.20"), 23))
+    }
 }

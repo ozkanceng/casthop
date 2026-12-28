@@ -100,7 +100,13 @@ public final class BroadcastEngine: @unchecked Sendable {
                                   videoCodecs: caps.map(\.codec), audioCodecs: [Codec.aacLc], maxWidth: 3840, maxHeight: 2160,
                                   maxFps: 60)
             connecting = Task {
-                let result = await ConnectFlow.open(target: .remembered(target), device: info, requestPairing: false, store: self.store) { [weak self] _ in
+                let result = await ConnectFlow.open(target: .remembered(target), device: info, requestPairing: false, store: self.store,
+                                                    onSearch: { [weak self] step in
+                    self?.queue.async {
+                        guard let self, !self.finished, self.status.search != step else { return }
+                        self.publish { $0.search = step }
+                    }
+                }) { [weak self] _ in
                     self?.queue.async { self?.publish { $0.phase = .waitingApproval } }
                 }
                 self.queue.async { self.connected(result) }

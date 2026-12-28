@@ -550,7 +550,7 @@ Amaç: hotspot yeniden açıldıktan sonra hatırlanan tahtaya ilk dokunuşta ba
 
 | # | Adım | Beklenen | ✓ |
 |---|---|---|---|
-| 1 | Telefon hotspot'unu kapatıp açın (yeni adres/alt ağ), tablet ve tahtayı bağlayın, uygulamayı açar açmaz hatırlanan tahtaya dokunun | İlk dokunuşta bağlanır (≤ ~8 sn); logcat `YansitMirror`: `mDNS yeni adres buldu … eski adaylar bırakılıyor` veya `mDNS taze adres buldu`; "Tekrar dene" gerekmez | ☐ |
+| 1 | Telefon hotspot'unu kapatıp açın (yeni adres/alt ağ), tablet ve tahtayı bağlayın, uygulamayı açar açmaz hatırlanan tahtaya dokunun | İlk dokunuşta bağlanır (≤ ~8 sn); logcat `YansitMirror`: `mDNS taze adres buldu`; "Tekrar dene" gerekmez | ☐ |
 | 2 | Aynı denemeyi Android 10–13 tablette yapın | `YansitNsd` logunda `çözümlenemedi … (3)` görülse bile tahta bulunur, bağlanır | ☐ |
 | 3 | Tahtanın eski IP'sini başka bir cihaza verin (veya eski IP'de kapalı port), hatırlanan tahtaya dokunun | "Port kapalı" / "Başka tahta" hatası çıkmaz; güncel adresle bağlanır | ☐ |
 | 4 | 1080p tahtada Dengeli ve hotspot'ta (Zayıf ağ başlangıcı) yansıtın | logcat `kodlayıcı: … 1728x1080` (hizalama 16 ise `1728x1072`); alıcı logu `video boyutu: 1728x10xx`; kalite basamağı değişince `kodlayıcı:` satırı yeniden yazılmaz (Çok zayıf ağda da) | ☐ |
@@ -565,6 +565,9 @@ Amaç: hotspot yeniden açıldıktan sonra hatırlanan tahtaya ilk dokunuşta ba
 | 13 | Exynos tablette (SM-X610) ince yazılı sayfada durun; logcat'te yenilemeyi izleyin | Yazı ≤ ~2 sn'de netleşir. Kodlayıcı tekrarları atlıyorsa ~0,8 sn sonra tek IDR istenir, yazı yine netleşir | ☐ |
 | 14 | iPhone/iPad'den aynı hotspot düzeninde yansıtıp PDF kaydırın | Android'deki gibi: kare boyutu sabit, her duruşta yazı netleşir; yayın uzantısı bellek sınırına takılıp kapanmaz | ☐ |
 | 15 | IP ile bağlanmada ulaşılamayan bir adres ve 6 haneli kod girin | Bir kez denenir, hata kartı kalır; "Tekrar dene" ve **Ekrana Bağlan** yeniden dener | ☐ |
+| 16 | Tahtada mDNS'i kapatın (`sudo systemctl stop avahi-daemon.socket avahi-daemon`), 1. adımı telefon hotspot'unda yineleyin: tablet kendi hotspot'unu paylaşırken ve telefonun hotspot'una bağlıyken; Android, iPhone ve iPad ayrı ayrı | ~15 sn içinde bağlanır. Android logcat: `hotspot'ta tahta aranıyor`, ardından `tahta araması: tarama:…`. Olmuyorsa telefon modelini ve `ip -4 addr` çıktısını not edin | ☐ |
+| 17 | 16'yı okul veya ev Wi-Fi'ında yineleyin | Tarama yapılmaz: logcat'te `hotspot'ta tahta aranıyor` satırı yoktur | ☐ |
+| 18 | Tahta kapalıyken hatırlanan tahtaya dokunun, 30 sn sonra tahtayı açın | Kart sırayla "Kayıtlı adres deneniyor", "Tahta ağda aranıyor" yazar; tahta 60 sn dolmadan hazır olursa yeniden dokunmadan bağlanır. **Vazgeç** hemen durdurur | ☐ |
 
 ## Tahtada kopma ve kapanma (gerçek Pardus tahta)
 

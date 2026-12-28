@@ -429,7 +429,7 @@ fun ConnectionStepperCard(
 ) {
     val activeStep = when (state) {
         is MirrorState.Connecting -> when (state.step) {
-            ConnectStep.SEARCHING -> 0
+            ConnectStep.SEARCHING, ConnectStep.SAVED_ADDRESS, ConnectStep.SEARCHING_NETWORK, ConnectStep.NEW_ADDRESS -> 0
             ConnectStep.SECURING -> 1
             ConnectStep.WAITING_APPROVAL -> 1
             ConnectStep.STARTING -> 2
@@ -450,8 +450,14 @@ fun ConnectionStepperCard(
     } else {
         stringResource(R.string.step_securing)
     }
+    val step1Label = when ((state as? MirrorState.Connecting)?.step) {
+        ConnectStep.SAVED_ADDRESS -> R.string.step_saved_address
+        ConnectStep.SEARCHING_NETWORK -> R.string.step_searching_network
+        ConnectStep.NEW_ADDRESS -> R.string.step_new_address
+        else -> R.string.step_searching
+    }
     val steps = listOf(
-        stringResource(R.string.step_searching),
+        stringResource(step1Label),
         step2Label,
         stringResource(R.string.step_starting),
     )

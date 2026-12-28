@@ -247,12 +247,22 @@ struct ConnectionStepperCard: View {
     let boardName: String
     let activeStep: Int
     var waitingApproval: Bool = false
+    var search: SearchStep?
     var hint: LocalizedStringKey?
     let onCancel: () -> Void
 
+    private var searchLabel: LocalizedStringKey {
+        switch search {
+        case .savedAddress: return "Trying the saved address…"
+        case .network: return "Looking for the board on the network…"
+        case .newAddress: return "Found at a new address, connecting…"
+        case nil: return "Searching for board…"
+        }
+    }
+
     private var stepLabels: [LocalizedStringKey] {
         [
-            "Searching for board…",
+            searchLabel,
             waitingApproval ? "Waiting for approval on board…" : "Securing connection…",
             "Starting stream…",
         ]

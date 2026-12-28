@@ -13,6 +13,7 @@ import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import javax.net.SocketFactory
 import javax.net.ssl.SSLContext
@@ -116,7 +117,8 @@ public object PinnedTls {
 
     /**
      * Ham TCP probe yerine tüm aday adreslere doğrudan TLS 1.3 + parmak izi doğrulamalı bağlantı yarışır.
-     * İlk doğrulanan bağlantı döner, diğer bekleyen soketler anında kapatılır.
+     * İlk doğrulanan bağlantı döner, diğer bekleyen soketler anında kapatılır. With more hosts than [maxParallel] the
+     * rest wait for their turn.
      */
     public fun connectFirst(
         hosts: List<String>,
@@ -128,6 +130,7 @@ public object PinnedTls {
         sendBufferBytes: Int = 32 * 1024,
         socketFactoryProvider: (String) -> SocketFactory? = { null },
         cancelSignal: AtomicBoolean = AtomicBoolean(false),
+        maxParallel: Int = Int.MAX_VALUE,
         onRegisterSocket: ((Socket) -> Unit)? = null,
     ): ConnectFirstResult {
         val distinctHosts = hosts.map { it.trim() }.filter { it.isNotEmpty() }.distinct()
@@ -144,45 +147,51 @@ public object PinnedTls {
             }
         }
 
-        for (host in distinctHosts) {
-            Thread({
-                var created: Socket? = null
-                try {
-                    if (cancelSignal.get() || winner.get() != null) {
-                        outcomes.offer(AttemptOutcome.Err(IOException("iptal edildi")))
-                        return@Thread
-                    }
-                    val pinned = connect(
-                        host = host,
-                        port = port,
-                        expectedFingerprint = expectedFingerprint,
-                        connectTimeoutMs = connectTimeoutMs,
-                        handshakeTimeoutMs = handshakeTimeoutMs,
-                        sendBufferBytes = sendBufferBytes,
-                        socketFactory = socketFactoryProvider(host),
-                        onSocketCreated = { sock ->
-                            created = sock
-                            openSockets.add(sock)
-                            onRegisterSocket?.invoke(sock)
-                            if (cancelSignal.get() || winner.get() != null) runCatching { sock.close() }
-                        },
-                    )
-                    if (expectedPrefix != null && !matchesPrefix(pinned.fingerprint, expectedPrefix)) {
-                        pinned.close()
-                        outcomes.offer(AttemptOutcome.Err(FingerprintMismatchException(expectedPrefix, pinned.fingerprint)))
-                        return@Thread
-                    }
-                    if (!cancelSignal.get() && winner.compareAndSet(null, pinned)) {
-                        closeLosers(except = created)
-                        outcomes.offer(AttemptOutcome.Ok(host, pinned))
-                    } else {
-                        pinned.close()
-                        outcomes.offer(AttemptOutcome.Err(IOException("diğer adres kazandı")))
-                    }
-                } catch (e: IOException) {
-                    outcomes.offer(AttemptOutcome.Err(e))
+        fun attempt(host: String) {
+            var created: Socket? = null
+            try {
+                if (cancelSignal.get() || winner.get() != null) {
+                    outcomes.offer(AttemptOutcome.Err(IOException("iptal edildi")))
+                    return
                 }
-            }, "tls-race-$host").apply { isDaemon = true; start() }
+                val pinned = connect(
+                    host = host,
+                    port = port,
+                    expectedFingerprint = expectedFingerprint,
+                    connectTimeoutMs = connectTimeoutMs,
+                    handshakeTimeoutMs = handshakeTimeoutMs,
+                    sendBufferBytes = sendBufferBytes,
+                    socketFactory = socketFactoryProvider(host),
+                    onSocketCreated = { sock ->
+                        created = sock
+                        openSockets.add(sock)
+                        onRegisterSocket?.invoke(sock)
+                        if (cancelSignal.get() || winner.get() != null) runCatching { sock.close() }
+                    },
+                )
+                if (expectedPrefix != null && !matchesPrefix(pinned.fingerprint, expectedPrefix)) {
+                    pinned.close()
+                    outcomes.offer(AttemptOutcome.Err(FingerprintMismatchException(expectedPrefix, pinned.fingerprint)))
+                    return
+                }
+                if (!cancelSignal.get() && winner.compareAndSet(null, pinned)) {
+                    closeLosers(except = created)
+                    outcomes.offer(AttemptOutcome.Ok(host, pinned))
+                } else {
+                    pinned.close()
+                    outcomes.offer(AttemptOutcome.Err(IOException("diğer adres kazandı")))
+                }
+            } catch (e: IOException) {
+                outcomes.offer(AttemptOutcome.Err(e))
+            }
+        }
+
+        val next = AtomicInteger(0)
+        val workers = maxParallel.coerceIn(1, distinctHosts.size)
+        repeat(workers) { n ->
+            Thread({
+                while (true) attempt(distinctHosts.getOrNull(next.getAndIncrement()) ?: break)
+            }, "tls-race-$n").apply { isDaemon = true; start() }
         }
 
         // A stale address among several (an old DHCP lease now refusing, or another board's) must not decide the
@@ -192,7 +201,8 @@ public object PinnedTls {
         var mismatch: FingerprintMismatchException? = null
         var incompatible: IncompatibleReceiverException? = null
         var lastError: IOException? = null
-        val totalWaitMs = connectTimeoutMs.toLong() + handshakeTimeoutMs.toLong() + 500L
+        val turns = (distinctHosts.size + workers - 1) / workers
+        val totalWaitMs = turns * connectTimeoutMs.toLong() + handshakeTimeoutMs.toLong() + 500L
         val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(totalWaitMs)
 
         fun failed(error: IOException?) = ConnectFirstResult.Failed(

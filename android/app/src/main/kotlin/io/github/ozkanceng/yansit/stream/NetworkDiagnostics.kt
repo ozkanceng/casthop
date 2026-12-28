@@ -101,6 +101,68 @@ object NetworkDiagnostics {
         return hasHotspotInterface(ifaces)
     }
 
+    /**
+     * Every other address of the phone hotspot this device shares or is connected to, for the search of a board when the
+     * hotspot carries no mDNS. Empty when the network is not surely a hotspot: a school network must never be scanned.
+     */
+    fun hotspotHosts(context: Context): List<String> {
+        val cm = context.applicationContext.getSystemService(ConnectivityManager::class.java) ?: return emptyList()
+        val lans = cm.allNetworks.mapNotNull { n ->
+            val caps = cm.getNetworkCapabilities(n) ?: return@mapNotNull null
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) &&
+                !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+            ) {
+                return@mapNotNull null
+            }
+            caps to (cm.getLinkProperties(n) ?: return@mapNotNull null)
+        }
+        // Names like wlan1 are also used for a second Wi-Fi connection; the system lists that one as a network.
+        val joined = lans.mapNotNull { (_, props) -> props.interfaceName?.lowercase() }.toSet()
+        val own = readLocalInterfaces().firstOrNull {
+            it.name !in joined && isHotspotInterfaceName(it.name) && isPrivateIpv4(it.address) && it.prefixLength in SCAN_PREFIXES
+        }
+        if (own != null) return subnetHosts(own.address, own.prefixLength)
+        for ((caps, props) in lans) {
+            if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) continue
+            val gateway = props.routes.firstOrNull { it.isDefaultRoute && it.gateway is Inet4Address }
+                ?.gateway?.hostAddress?.let(::ipv4ToInt) ?: continue
+            val metered = !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+            for (la in props.linkAddresses) {
+                val ip = (la.address as? Inet4Address)?.hostAddress?.let(::ipv4ToInt) ?: continue
+                if (isHotspotClient(ip, la.prefixLength, gateway, metered)) return subnetHosts(ip, la.prefixLength)
+            }
+        }
+        return emptyList()
+    }
+
+    /**
+     * Is a Wi-Fi with this address surely another phone's hotspot? iPhones always use 172.20.10.0/28. Android phones
+     * mark theirs as metered and take 192.168.43.1 (up to 10) or a random address (11+), while routers sit at the first
+     * or last one. A hotspot that looks like a router is not recognised, which only means that it is not scanned.
+     */
+    internal fun isHotspotClient(address: Int, prefixLength: Int, gateway: Int, metered: Boolean): Boolean {
+        if (prefixLength !in SCAN_PREFIXES || !isPrivateIpv4(address) || !sameSubnet(address, gateway, prefixLength)) return false
+        if (gateway == IPHONE_HOTSPOT && prefixLength == IPHONE_HOTSPOT_PREFIX) return true
+        if (!metered || prefixLength != 24) return false
+        return gateway == ANDROID_HOTSPOT || (gateway and 0xFF) !in setOf(1, 254)
+    }
+
+    /** The addresses of a subnet of at most 254 devices, without [address] itself. */
+    internal fun subnetHosts(address: Int, prefixLength: Int): List<String> {
+        if (prefixLength !in SCAN_PREFIXES) return emptyList()
+        val size = 1 shl (32 - prefixLength)
+        val base = address and (size - 1).inv()
+        return (1..size - 2).map { base + it }.filter { it != address }.map(::intToIpv4)
+    }
+
+    private fun intToIpv4(ip: Int): String =
+        listOf(24, 16, 8, 0).joinToString(".") { ((ip ushr it) and 0xFF).toString() }
+
+    private val SCAN_PREFIXES = 24..30
+    private val IPHONE_HOTSPOT = ipv4ToInt("172.20.10.1")
+    private const val IPHONE_HOTSPOT_PREFIX = 28
+    private val ANDROID_HOTSPOT = ipv4ToInt("192.168.43.1")
+
     /** Uygulama sistem pil optimizasyonundan muaf mı? */
     fun isIgnoringBatteryOptimizations(context: Context): Boolean {
         val pm = context.applicationContext.getSystemService(PowerManager::class.java) ?: return true

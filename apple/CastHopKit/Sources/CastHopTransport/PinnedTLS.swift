@@ -157,15 +157,44 @@ public enum PinnedTLS {
 
     private final class FirstRace: @unchecked Sendable {
         let lock = NSLock()
+        let total: Int
         var pending: Int
-        var refused = false
+        var nextHost = 0
+        // A stale address among several (an old DHCP lease now refusing, or another receiver's) must not decide the
+        // outcome for the others: refused and mismatch are reported only when every candidate failed that way.
+        var refused = 0
+        var mismatched = 0
         var mismatch: TransportError?
         var incompatible = false
         var done = false
         var tasks: [Task<Void, Never>] = []
         var continuation: CheckedContinuation<ConnectFirstResult, Never>?
 
-        init(pending: Int) { self.pending = pending }
+        init(pending: Int) {
+            total = pending
+            self.pending = pending
+        }
+
+        /// The next candidate nobody has tried yet.
+        func takeHost() -> Int? {
+            lock.lock()
+            defer { lock.unlock() }
+            guard !done, nextHost < total else { return nil }
+            nextHost += 1
+            return nextHost - 1
+        }
+
+        /// Gives the race up; connections still being made are dropped as they finish.
+        func abandon() {
+            lock.lock()
+            done = true
+            let c = continuation
+            let running = tasks
+            continuation = nil
+            lock.unlock()
+            running.forEach { $0.cancel() }
+            c?.resume(returning: .failed(refused: false, fingerprintMismatch: nil, incompatible: false))
+        }
 
         func win(host: String, connection: PinnedConnection) -> Bool {
             lock.lock()
@@ -185,17 +214,18 @@ public enum PinnedTLS {
 
         func failOne(_ error: Error) {
             lock.lock()
-            if case TransportError.fingerprintMismatch = error, mismatch == nil {
-                mismatch = error as? TransportError
+            if case TransportError.fingerprintMismatch = error {
+                mismatched += 1
+                if mismatch == nil { mismatch = error as? TransportError }
             } else if case TransportError.incompatibleReceiver = error {
                 incompatible = true
             } else if case TransportError.connectFailed(refused: true) = error {
-                refused = true
+                refused += 1
             }
             pending -= 1
             let shouldFinish = pending <= 0 && !done
-            let r = refused
-            let m = mismatch
+            let r = refused == total
+            let m = mismatched == total ? mismatch : nil
             let inc = incompatible
             let c = shouldFinish ? continuation : nil
             if shouldFinish {
@@ -207,14 +237,16 @@ public enum PinnedTLS {
         }
     }
 
-    /// Races direct TLS 1.3 + fingerprint-pinned connections across all candidate hosts (no raw TCP probe).
+    /// Races direct TLS 1.3 + fingerprint-pinned connections across all candidate hosts (no raw TCP probe). With more
+    /// hosts than `maxParallel` the rest wait for their turn. Cancelling the task ends the race as failed.
     public static func connectFirst(
         hosts: [String],
         port: UInt16,
         expected: Data?,
         expectedPrefix: Data? = nil,
         queue: DispatchQueue,
-        timeoutMs: Int = 5000
+        timeoutMs: Int = 5000,
+        maxParallel: Int = .max
     ) async -> ConnectFirstResult {
         var unique: [String] = []
         var seen = Set<String>()
@@ -226,29 +258,39 @@ public enum PinnedTLS {
             return .failed(refused: false, fingerprintMismatch: nil, incompatible: false)
         }
         let race = FirstRace(pending: unique.count)
-        return await withCheckedContinuation { continuation in
-            race.lock.lock()
-            race.continuation = continuation
-            for host in unique {
-                let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: nwPort)
-                let t = Task {
-                    do {
-                        let pinned = try await connect(to: endpoint, expected: expected, queue: queue, timeoutMs: timeoutMs)
-                        if let prefix = expectedPrefix, !pinned.fingerprint.starts(with: prefix) {
-                            pinned.framed.abort()
-                            race.failOne(TransportError.fingerprintMismatch(expected: prefix, actual: pinned.fingerprint))
-                            return
-                        }
-                        if !race.win(host: host, connection: pinned) {
-                            pinned.framed.abort()
-                        }
-                    } catch {
-                        race.failOne(error)
-                    }
+        let candidates = unique
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                race.lock.lock()
+                guard !race.done else { // cancelled before it began
+                    race.lock.unlock()
+                    continuation.resume(returning: .failed(refused: false, fingerprintMismatch: nil, incompatible: false))
+                    return
                 }
-                race.tasks.append(t)
+                race.continuation = continuation
+                for _ in 0..<min(max(maxParallel, 1), candidates.count) {
+                    race.tasks.append(Task {
+                        while let index = race.takeHost() {
+                            let host = candidates[index]
+                            do {
+                                let endpoint = NWEndpoint.hostPort(host: NWEndpoint.Host(host), port: nwPort)
+                                let pinned = try await connect(to: endpoint, expected: expected, queue: queue, timeoutMs: timeoutMs)
+                                if let prefix = expectedPrefix, !pinned.fingerprint.starts(with: prefix) {
+                                    pinned.framed.abort()
+                                    race.failOne(TransportError.fingerprintMismatch(expected: prefix, actual: pinned.fingerprint))
+                                } else if !race.win(host: host, connection: pinned) {
+                                    pinned.framed.abort()
+                                }
+                            } catch {
+                                race.failOne(error)
+                            }
+                        }
+                    })
+                }
+                race.lock.unlock()
             }
-            race.lock.unlock()
+        } onCancel: {
+            race.abandon()
         }
     }
 
@@ -275,11 +317,11 @@ public enum PinnedTLS {
         return same + rest
     }
 
-    private static func localIpv4Subnets() -> [(address: UInt32, mask: UInt32)] {
+    static func localIpv4Subnets() -> [LocalSubnet] {
         var head: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&head) == 0 else { return [] }
         defer { freeifaddrs(head) }
-        var out: [(UInt32, UInt32)] = []
+        var out: [LocalSubnet] = []
         var cursor = head
         while let entry = cursor {
             defer { cursor = entry.pointee.ifa_next }
@@ -289,12 +331,12 @@ public enum PinnedTLS {
                   let nm = entry.pointee.ifa_netmask, nm.pointee.sa_family == UInt8(AF_INET) else { continue }
             let ip = sa.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
             let mask = nm.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { UInt32(bigEndian: $0.pointee.sin_addr.s_addr) }
-            out.append((ip, mask))
+            out.append(LocalSubnet(interface: String(cString: entry.pointee.ifa_name), address: ip, mask: mask))
         }
         return out
     }
 
-    private static func ipv4Value(_ text: String) -> UInt32? {
+    static func ipv4Value(_ text: String) -> UInt32? {
         let parts = text.split(separator: ".")
         guard parts.count == 4 else { return nil }
         var v: UInt32 = 0
