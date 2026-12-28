@@ -4,7 +4,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
-## [0.5.0] - 2026-12-28
+## [0.5.0] - 2026-12-29
 
 ### Eklendi / Added
 - **Tablette beyaz tahta (Android, iPhone ve iPad):** Ana ekrandaki **Beyaz tahta** ile boş sayfaya, PDF'e veya resme yazılır. Tahtaya her zamanki ekran yansıtmayla gider; bağlantı yokken de kullanılır.

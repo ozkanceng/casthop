@@ -265,11 +265,22 @@ kill -TERM "$RPID"
 wait "$RPID" || fail "senaryo 5b: alıcı çıkışı"
 RPID=""
 
+# xvfb-run does not wait for its Xvfb to exit, and every scenario uses display 77.
+free_display() {
+    i=0
+    while [ -e /tmp/.X77-lock ] || [ -e /tmp/.X11-unix/X77 ]; do
+        i=$((i + 1))
+        [ $i -gt 100 ] && fail "önceki Xvfb 10 sn içinde kapanmadı"
+        sleep 0.1
+    done
+}
+
 # Screen brightness has to come from the display itself: frame counters stay green over a black window.
 gui_scenario() {
     name=$1 pair=$2 stats=$3 result=$4
     shift 4
     rm -f "$pair" "$stats"
+    free_display
     env "$@" XDG_RUNTIME_DIR="$RUNTIME" HOME="$WORK/home-$name" xvfb-run -n 77 -f "$WORK/xauth" \
         -s "-screen 0 1280x720x24" "$RECEIVER" --windowed --verbose \
         --port "$PORT" --data-dir "$WORK/data" --pairing-file "$pair" --stats-file "$stats" \
@@ -327,6 +338,7 @@ if [ "${YANSIT_IT_GUI:-0}" = 1 ]; then
         $(pkg-config --cflags --libs gstreamer-1.0 Qt6Test Qt6Quick) -ldl || fail "6d: stuck_board derlenemedi"
     PAIR="$WORK/pairing-stuck.json"
     rm -f "$PAIR" "$WORK/touch"
+    free_display
     XDG_RUNTIME_DIR="$RUNTIME" HOME="$WORK/home-stuck" xvfb-run -n 77 -f "$WORK/xauth" -s "-screen 0 1280x720x24" \
         env LD_PRELOAD="$WORK/stuck_board.so" STUCK_CLOSE_MS=8000 STUCK_TOUCH_FILE="$WORK/touch" \
         "$RECEIVER" --windowed --verbose --port "$PORT" --data-dir "$WORK/data" --pairing-file "$PAIR" \
@@ -359,6 +371,7 @@ if [ "${YANSIT_IT_GUI:-0}" = 1 ]; then
     log "6e. Ağ gider, Avahi takılır, kopukken Bitir"
     PAIR="$WORK/pairing-lost.json"
     rm -f "$PAIR" "$WORK/touch"
+    free_display
     XDG_RUNTIME_DIR="$RUNTIME" HOME="$WORK/home-lost" xvfb-run -n 77 -f "$WORK/xauth" -s "-screen 0 1280x720x24" \
         env LD_PRELOAD="$WORK/stuck_board.so" STUCK_AVAHI_MS=60000 STUCK_TOUCH_FILE="$WORK/touch" LC_ALL=C.UTF-8 \
         "$RECEIVER" --windowed --verbose --port "$PORT" --data-dir "$WORK/data" --pairing-file "$PAIR" \
