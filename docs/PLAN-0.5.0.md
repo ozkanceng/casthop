@@ -123,6 +123,8 @@ Kabul: 50 sayfalık PDF'te bellek sınırlı kalır (yalnız görünen sayfa ve 
 6. Yayınlanacak `.deb`, donmuş (`SIGSTOP`) 0.4.6'nın üstüne kurularak denenir.
 7. Gerçek tahta denetimi kullanıcıda: hotspot'u kapat, tableti kilitle, tahtanın Wi-Fi'ını kes; her seferinde ekran yanıt vermeli.
 
+**Durum (2026-12-28):** 1–6 bitti. Ağ kopması, Avahi takılması ve kopukken **Bitir** tek senaryoda denenir (`tools/integration/run.sh` 6e). Kalan: gerçek tahta denetimi ve yayın (etiket, App Store, Play).
+
 ## 4. Riskler
 
 | Risk | Önlem |

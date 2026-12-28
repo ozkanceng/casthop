@@ -571,7 +571,7 @@ Amaç: hotspot yeniden açıldıktan sonra hatırlanan tahtaya ilk dokunuşta ba
 
 ## Tahtada kopma ve kapanma (gerçek Pardus tahta)
 
-Amaç: Bağlantı koptuğunda tahtanın donmadığını doğrulamak. Kapsayıcıda aynı durumlar taklit edilir (`tools/integration/run.sh`, 6d); gerçek dokunmatik ekran, ekran kartı ve hotspot burada denenir.
+Amaç: Bağlantı koptuğunda tahtanın donmadığını doğrulamak. Kapsayıcıda aynı durumlar taklit edilir (`tools/integration/run.sh`, 6d ve 6e); gerçek dokunmatik ekran, ekran kartı ve hotspot burada denenir.
 
 | # | Adım | Beklenen | Sonuç |
 |---|---|---|---|
@@ -616,6 +616,15 @@ Hazırlık: en az iki kayıtlı tahta; biri aynı ağda ve açık, diğeri kapal
 | 6 | Son tahtayı da unutun | Çizim, **Ekrana Bağlan** ve 3 adım görünür | ☐ |
 | 7 | Tableti yatay ve dikey tutun, koyu temayı ve en büyük yazıyı açın | Tahta adı ve `#XXXX` kesilmez, düğmeler üst üste binmez | ☐ |
 | 8 | TalkBack / VoiceOver ile ekranı gezin | Tahta adları, "seçenekleri" menüsü, seçili Ekran/Kamera ve QR, Kod, IP düğmeleri anlaşılır okunur | ☐ |
+
+## Yeni ayarlar ekranı (gerçek Android tablet, telefon, iPhone ve iPad)
+
+- [ ] Tablette ve iPad'de iki sütun, telefonda tek sütun; döndürünce seçim ve açık **Gelişmiş** kartı korunuyor.
+- [ ] En büyük sistem yazısında kalite kartlarındaki yazılar kesilmiyor, kare hızı görünür kalıyor.
+- [ ] Yansıtma sürerken ayar değişince "sonraki yansıtmada geçerli" notu görünüyor; sonraki oturum yeni kaliteyle başlıyor.
+- [ ] **Gelişmiş**'te bir değer seçilince özet onu yazıyor, **Tümünü Otomatik yap** hepsini geri alıyor.
+- [ ] TalkBack ve VoiceOver kalite kartını adı, açıklaması ve seçili durumuyla okuyor.
+- [ ] iPhone ve iPad'de QR tarayıcının geri oku ve alt düğmeleri tarama sırasında yerinde duruyor.
 
 ## Tablette beyaz tahta (gerçek Android tablet, iPad ve telefon)
 

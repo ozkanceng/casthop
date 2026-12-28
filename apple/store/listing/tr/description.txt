@@ -9,6 +9,7 @@ Bir kez bağlandığınız ekranı uygulama hatırlar; sonraki derslerde tek dok
 NELER YAPABİLİRSİNİZ
 • iPhone veya iPad ekranını ve uygulama sesini akıllı tahtada gösterin: PDF, sunum, video, EBA, dijital defter ve çizim uygulamaları.
 • Kamerayı yansıtın: kitap, defter veya belgeyi kamerayla tahtaya aktarın; belge kamerası gibi kullanın.
+• Beyaz tahtaya yazın: boş sayfa, PDF veya resim üzerine parmakla ya da Apple Pencil ile yazın, PDF olarak paylaşın.
 • Cihazı yatay ya da dikey tutun; görüntü yönü kesintisiz uyum sağlar.
 • Ağ yavaşlarsa görüntü kalitesi kendiliğinden ayarlanır, gecikme birikmez.
 • QR kodu okutamıyorsanız ekrandaki 6 haneli kodla bağlanın.

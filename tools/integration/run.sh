@@ -23,6 +23,7 @@
 #   6. (YANSIT_IT_GUI=1) Arayüz modu Xvfb + Mesa OpenGL'de: qml6glsink yolu ekranda görüntü var (piksel ölçümü)
 #   6b. Aynısı CPU çiziciyle; 6c. GL siyah çizince CPU çiziciye kendiliğinden geçiş
 #   6d. Oturum bitince ekrana dokunma ve kapanmayan boru hattı (stuck_board.cpp): arayüz donmaz, çıkış ≤ 3 sn
+#   6e. Ağ giderken Avahi de yanıt vermiyor, kopma ekranında "Bitir": arayüz donmaz, dönen tablet durur
 set -eu
 
 RECEIVER=$(realpath "$1")
@@ -323,7 +324,7 @@ if [ "${YANSIT_IT_GUI:-0}" = 1 ]; then
 
     log "6d. Oturum bitince ekrana dokunma, kapanmayan boru hattı, zamanında çıkış"
     g++ -std=c++20 -fPIC -shared -o "$WORK/stuck_board.so" "$HERE/stuck_board.cpp" \
-        $(pkg-config --cflags --libs gstreamer-1.0 Qt6Test Qt6Gui) -ldl || fail "6d: stuck_board derlenemedi"
+        $(pkg-config --cflags --libs gstreamer-1.0 Qt6Test Qt6Quick) -ldl || fail "6d: stuck_board derlenemedi"
     PAIR="$WORK/pairing-stuck.json"
     rm -f "$PAIR" "$WORK/touch"
     XDG_RUNTIME_DIR="$RUNTIME" HOME="$WORK/home-stuck" xvfb-run -n 77 -f "$WORK/xauth" -s "-screen 0 1280x720x24" \
@@ -352,6 +353,51 @@ if [ "${YANSIT_IT_GUI:-0}" = 1 ]; then
     (sleep 4 && pkill -KILL -x casthop) & # kapanmazsa çıkış kodu 137 olur
     KPID=$!
     wait "$RPID" || fail "6d: alıcı 4 sn içinde düzgün kapanmadı"
+    kill "$KPID" 2>/dev/null || true
+    RPID=""
+
+    log "6e. Ağ gider, Avahi takılır, kopukken Bitir"
+    PAIR="$WORK/pairing-lost.json"
+    rm -f "$PAIR" "$WORK/touch"
+    XDG_RUNTIME_DIR="$RUNTIME" HOME="$WORK/home-lost" xvfb-run -n 77 -f "$WORK/xauth" -s "-screen 0 1280x720x24" \
+        env LD_PRELOAD="$WORK/stuck_board.so" STUCK_AVAHI_MS=60000 STUCK_TOUCH_FILE="$WORK/touch" LC_ALL=C.UTF-8 \
+        "$RECEIVER" --windowed --verbose --port "$PORT" --data-dir "$WORK/data" --pairing-file "$PAIR" \
+        --qr-host 127.0.0.1 --board-name "CI Tahta" >"$WORK/receiver.log" 2>&1 &
+    RPID=$!
+    i=0
+    until [ -s "$PAIR" ]; do
+        i=$((i + 1))
+        [ $i -gt 150 ] && fail "6e: Avahi yanıt vermeyince arayüz 15 sn içinde hazır olmadı"
+        sleep 0.1
+    done
+    python3 -I "$HERE/netsim.py" --listen $((PORT + 14)) --target 127.0.0.1:$PORT --blackout-ms 9000 \
+        >"$WORK/netsim-lost.log" 2>&1 &
+    NPID=$!
+    sleep 0.5
+    "$SENDER" --pairing-file "$PAIR" --auth qr --engine mirror --port $((PORT + 14)) --expect board-stop \
+        --input "$WORK/test-gop30.h264" --fps 30 --frames 900 --device-name "Tablet GUI" --result "$WORK/s6e.json" &
+    SPID=$!
+    sleep 3
+    kill -USR1 "$NPID"
+    i=0
+    until grep -q "bağlantı koptu" "$WORK/receiver.log"; do
+        i=$((i + 1))
+        [ $i -gt 80 ] && fail "6e: kopma 8 sn içinde görülmedi"
+        sleep 0.1
+    done
+    sleep 0.5
+    XAUTHORITY="$WORK/xauth" DISPLAY=:77 import -window root "$WORK/lost.png" || fail "6e: ekran görüntüsü alınamadı"
+    echo "text Bitir" >"$WORK/touch"
+    sleep 1
+    grep -q "dokunuş işlendi" "$WORK/receiver.log" || fail "6e: Bitir düğmesine dokunulamadı"
+    wait "$SPID" || fail "6e: dönen tablet oturumun tahtadan bitirildiğini öğrenmedi"
+    kill "$NPID" 2>/dev/null || true
+    grep -q "Avahi takıldı" "$WORK/receiver.log" || fail "6e: Avahi takılması taklit edilmedi"
+    grep -q "yanıt vermiyor, adım" "$WORK/receiver.log" && fail "6e: arayüz takıldı"
+    pkill -TERM -x casthop
+    (sleep 4 && pkill -KILL -x casthop) &
+    KPID=$!
+    wait "$RPID" || fail "6e: Avahi takılıyken alıcı 4 sn içinde düzgün kapanmadı"
     kill "$KPID" 2>/dev/null || true
     RPID=""
 fi

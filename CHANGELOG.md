@@ -4,6 +4,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 
 ## [Yayımlanmamış / Unreleased]
 
+## [0.5.0] - 2026-12-28
+
 ### Eklendi / Added
 - **Tablette beyaz tahta (Android, iPhone ve iPad):** Ana ekrandaki **Beyaz tahta** ile boş sayfaya, PDF'e veya resme yazılır. Tahtaya her zamanki ekran yansıtmayla gider; bağlantı yokken de kullanılır.
   - Kalem, fosforlu ve silgi; 4 renk, 3 kalınlık, geri al ve yinele. İki parmakla yakınlaştırılır ve kaydırılır; yakınlaşan PDF yeniden net çizilir.
@@ -15,6 +17,7 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
   - **Ne yansıtılsın?** Ekran veya Kamera seçilir. iPhone ve iPad'de Kamera seçiliyken **Yansıt** kamerayı ek adım olmadan açar.
   - Diğer tahtalar altta tek satırdır; favori, adlandırma ve unutma ⋮ menüsündedir. Yeni tahta için **QR · Kod · IP** düğmeleri yan yanadır.
   - Üst başlıkta CastHop yazısının yanında logo durur. Kod kartının simgesi, kodun yazdığı tahtayı gösterir. İlk açılıştaki çizimde tablette çizilen, tahtada büyük görünür.
+- **Yeni ayarlar ekranı (Android, iPhone ve iPad):** Görüntü kalitesi, gereken ağ gücü ve kare hızıyla seçilir; önerilen ayar işaretlidir. **Gelişmiş** kapalı durur ve ne ayarlandığını yazar, **Tümünü Otomatik yap** ile sıfırlanır. Tablette iki sütunludur.
 - **Tahta kalemi (Pardus ve Windows alıcı):** Yansıtırken ekrana dokunup **Kalem**'i seçince paylaşılan görüntünün üzerine parmakla veya kalemle yazılır.
   - Kalem, fosforlu ve silgi; 4 renk, 3 kalınlık; **Geri al** ve **Temizle**. Birkaç öğrenci aynı anda yazabilir.
   - **Dondur** görüntüyü sabitler; bağlantı ve ses sürer, **Canlıya dön** beklemeden canlı görüntüyü açar. **Beyaz sayfa** ayrı bir boş sayfadır, görüntünün üzerindeki yazıyı silmez.
@@ -24,6 +27,8 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 - **"Bağlanıyor" ekranı ne yaptığını yazar (Android, iPhone ve iPad):** Hatırlanan tahtada kayıtlı adres deneniyor, ağda aranıyor veya yeni adresi bulundu.
 
 ### Düzeltildi / Fixed
+- **QR tarayıcıda kayan düğmeler (iPhone ve iPad):** Tarama çizgisiyle birlikte geri oku ve alttaki düğmeler de sürekli yukarı aşağı kayıyor, dokunuş bazen boşa gidiyordu.
+- **"Nasıl bağlanırım?" ekranı (iPad):** Geniş ekranda iki sütunlu açılır; önce kartlar ekran boyunca uzuyordu.
 - **Hatırlanan tahtaya ilk dokunuşta bağlanamama (Android, iPhone ve iPad):**
   - Tahtanın adresi değiştiyse deneme 15 sn yerine 60 sn sürer; "farklı ağ" hatası erken çıkmaz.
   - Eski adresi başka bir tahta aldıysa "Güvenlik denetimi başarısız" hatası çıkmaz, doğru tahta aranmaya devam eder.

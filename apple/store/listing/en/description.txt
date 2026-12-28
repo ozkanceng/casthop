@@ -9,6 +9,7 @@ CastHop remembers every screen you have connected to, so next lesson you reconne
 WHAT YOU CAN DO
 • Show your iPhone or iPad screen and app audio on the smart board: PDFs, slides, videos, digital notebooks and drawing apps.
 • Mirror the camera: send a book, notebook or worksheet to the board and use the device as a document camera.
+• Write on the whiteboard: draw on a blank page, a PDF or a picture with your finger or Apple Pencil, and share it as a PDF.
 • Hold the device in landscape or portrait; the picture follows the rotation without interruption.
 • If the network slows down, picture quality adjusts automatically so delay does not build up.
 • Can't scan the QR code? Connect with the 6-digit code shown on the screen.

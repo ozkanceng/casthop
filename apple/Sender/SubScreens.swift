@@ -106,15 +106,10 @@ struct GuideView: View {
 
     var body: some View {
         SubScreen(title: "How do I connect?", maxWidth: 1120) {
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: Tokens.space4) {
-                    first.frame(minWidth: 340)
-                    second.frame(minWidth: 340)
-                }
-                VStack(spacing: Tokens.space4) {
-                    first
-                    second
-                }
+            TwoColumns {
+                first
+            } second: {
+                second
             }
         }
     }
@@ -291,6 +286,8 @@ struct ScannerView: View {
                     .frame(height: 3)
                     .padding(.horizontal, 16)
                     .offset(y: scanLineDown ? 105 : -105)
+                    // Only the line: withAnimation would also catch the first layout and move the buttons forever.
+                    .animation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true), value: scanLineDown)
             }
             .frame(width: 260, height: 260)
             .accessibilityHidden(true)
@@ -365,11 +362,7 @@ struct ScannerView: View {
             }
         }
         .navigationBarHidden(true)
-        .onAppear {
-            withAnimation(.easeInOut(duration: 1.7).repeatForever(autoreverses: true)) {
-                scanLineDown = true
-            }
-        }
+        .onAppear { scanLineDown = true }
     }
 }
 
@@ -831,155 +824,4 @@ struct ManualIpView: View {
             if model.phase.isConnectingFlow || failure != nil { model.dismiss() }
         }
     }
-}
-
-struct SettingsView: View {
-    @EnvironmentObject private var model: AppModel
-    @Environment(\.openURL) private var openURL
-
-    private func presetRow(_ preset: Preset, _ title: LocalizedStringKey, _ detail: LocalizedStringKey) -> some View {
-        Button {
-            model.settings.preset = preset
-        } label: {
-            HStack(spacing: Tokens.space3) {
-                Image(systemName: model.settings.preset == preset ? "largecircle.fill.circle" : "circle")
-                    .foregroundStyle(Tokens.primary)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: Tokens.space1) {
-                    Text(title)
-                        .font(.body.weight(.medium))
-                        .foregroundStyle(Tokens.onSurface)
-                    Text(detail)
-                        .font(.subheadline)
-                        .foregroundStyle(Tokens.onSurfaceVariant)
-                }
-                Spacer(minLength: 0)
-            }
-            .frame(minHeight: Tokens.targetMedium)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(model.settings.preset == preset ? .isSelected : [])
-    }
-
-    private func toggleRow(_ title: LocalizedStringKey, _ detail: LocalizedStringKey, isOn: Binding<Bool>) -> some View {
-        Toggle(isOn: isOn) {
-            VStack(alignment: .leading, spacing: Tokens.space1) {
-                Text(title)
-                    .font(.body.weight(.medium))
-                    .foregroundStyle(Tokens.onSurface)
-                Text(detail)
-                    .font(.subheadline)
-                    .foregroundStyle(Tokens.onSurfaceVariant)
-            }
-        }
-        .tint(Tokens.primary)
-        .frame(minHeight: Tokens.targetMedium)
-    }
-
-    /// "Auto" and the supported values. Unsupported ones are not shown.
-    private func choiceRow<T: Hashable>(_ label: LocalizedStringKey, values: [T], selected: T?, format: @escaping (T) -> String,
-                                        onSelect: @escaping (T?) -> Void) -> some View {
-        VStack(alignment: .leading, spacing: Tokens.space2) {
-            Text(label)
-                .font(.body)
-                .foregroundStyle(Tokens.onSurface)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: Tokens.space2) {
-                    chip(Text("Auto"), selected: selected == nil) { onSelect(nil) }
-                    ForEach(values, id: \.self) { value in
-                        chip(Text(verbatim: format(value)), selected: selected == value) { onSelect(value) }
-                    }
-                }
-            }
-        }
-    }
-
-    private func chip(_ label: Text, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            label
-                .font(.subheadline.weight(.medium))
-                .foregroundStyle(selected ? Tokens.onPrimary : Tokens.onSurface)
-                .padding(.horizontal, Tokens.space4)
-                .frame(minHeight: Tokens.targetSmall)
-                .background(selected ? Tokens.primary : Tokens.surfaceContainer, in: Capsule())
-        }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(selected ? .isSelected : [])
-    }
-
-    var body: some View {
-        let options = model.encoderOptions
-        SubScreen(title: "Settings") {
-            if case .broadcast = model.phase {
-                // Settings are read when a broadcast starts.
-                Text("Changes take effect the next time you mirror.")
-                    .font(.body)
-                    .foregroundStyle(Tokens.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            SectionCard(title: "Picture quality", icon: "sparkles.tv") {
-                presetRow(.best, "Best quality", "1080p, 60 fps. 5 GHz Wi-Fi recommended.")
-                presetRow(.balanced, "Balanced", "Lower bitrate, smooth motion.")
-                presetRow(.weakNetwork, "Weak network", "Text stays sharp: the board's resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots.")
-                presetRow(.ultraLow, "Very weak network", "Text stays sharp: the board's resolution, 15 fps. Only when the link cannot carry even Weak network.")
-                Divider()
-                toggleRow("Play sound on the board",
-                          "Video and app sounds play from the board's speakers. Some apps (e.g. calls, some video apps) do not allow their sound to be shared.",
-                          isOn: $model.settings.audioEnabled)
-            }
-            SectionCard(title: "Advanced", icon: "slider.horizontal.3") {
-                Text("Only values supported by this tablet are shown. The board and network may still lower them.")
-                    .font(.subheadline)
-                    .foregroundStyle(Tokens.onSurfaceVariant)
-                choiceRow("Maximum resolution", values: options.longSides, selected: model.settings.overrides.longSide,
-                          format: { "\($0) px" }) { model.settings.overrides.longSide = $0 }
-                choiceRow("Frame rate", values: options.fps, selected: model.settings.overrides.fps,
-                          format: { "\($0) fps" }) { model.settings.overrides.fps = $0 }
-                if options.hevc {
-                    toggleRow("Use H.265 (experimental)",
-                              "If the board can decode it in hardware, the same quality needs less data. Otherwise H.264 is used.",
-                              isOn: $model.settings.hevcEnabled)
-                }
-                choiceRow("Maximum bitrate", values: AppModel.bitrateOptions, selected: model.settings.overrides.maxBitrateBps,
-                          format: { "\($0 / 1_000_000) Mbps" }) { model.settings.overrides.maxBitrateBps = $0 }
-            }
-            SectionCard(title: "Updates", icon: "arrow.down.circle") {
-                toggleRow("Check for updates automatically",
-                          "Quietly notifies you on the home screen when a newer release is available; sends no personal data.",
-                          isOn: $model.autoCheckUpdates)
-                if let status = model.updateStatusMessage {
-                    Text(status)
-                        .font(.subheadline)
-                        .foregroundStyle(model.availableUpdate != nil ? Tokens.primary : Tokens.onSurfaceVariant)
-                } else {
-                    Text("Version \(model.version)")
-                        .font(.subheadline)
-                        .foregroundStyle(Tokens.onSurfaceVariant)
-                }
-                HStack(spacing: Tokens.space2) {
-                    Button(model.checkingUpdates ? "Checking…" : "Check now") {
-                        model.checkForUpdatesNow()
-                    }
-                    .buttonStyle(OutlineButtonStyle())
-                    .disabled(model.checkingUpdates)
-
-                    if model.availableUpdate != nil {
-                        Button("Update on App Store") {
-                            model.openUpdateURL()
-                        }
-                        .buttonStyle(FilledButtonStyle())
-                    }
-                }
-            }
-            SectionCard(title: "Privacy", icon: "hand.raised") {
-                Button("Privacy policy") {
-                    openURL(Self.privacyPolicyURL)
-                }
-                .buttonStyle(OutlineButtonStyle())
-            }
-        }
-    }
-
-    private static let privacyPolicyURL = URL(string: "https://ozkanceng.github.io/casthop/privacy.html")!
 }

@@ -76,13 +76,15 @@
     <string name="perm_open_settings">Open settings</string>
     <string name="settings_quality">Picture quality</string>
     <string name="preset_best">Best quality</string>
-    <string name="preset_best_desc">The board\'s resolution, 60 fps, highest bitrate. 5 GHz Wi-Fi recommended.</string>
+    <string name="preset_best_desc">Sharpest picture, smooth motion. 5 GHz Wi-Fi recommended.</string>
     <string name="preset_balanced">Balanced</string>
-    <string name="preset_balanced_desc">The board\'s resolution, 60 fps, lower bitrate.</string>
+    <string name="preset_balanced_desc">Sharp text and smooth motion with less data.</string>
     <string name="preset_weak">Weak network</string>
-    <string name="preset_weak_desc">Text stays sharp: the board\'s resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots.</string>
+    <string name="preset_weak_desc">For crowded or 2.4 GHz networks and phone hotspots. Text stays sharp.</string>
     <string name="settings_advanced">Advanced</string>
     <string name="settings_advanced_desc">Only values supported by this tablet are shown. The screen and network may still lower them.</string>
+    <string name="settings_advanced_reset">Set all to Auto</string>
+    <string name="settings_recommended">Recommended</string>
     <string name="settings_resolution">Maximum resolution</string>
     <string name="settings_fps">Frame rate</string>
     <string name="settings_bitrate">Maximum bitrate</string>
@@ -133,8 +135,7 @@
     <string name="quality_auto_lowered">Weak network: quality lowered automatically</string>
     <string name="quality_hint_24ghz">The tablet is on 2.4 GHz Wi-Fi. A 5 GHz network, or a phone hotspot set to 5 GHz, gives smoother mirroring.</string>
     <string name="settings_latency">Latency measurement</string>
-    <string name="settings_latency_desc">Open this screen while mirroring: the receiver shows the time between the tablet drawing a frame and the screen displaying it.</string>
-    <string name="settings_latency_open">Open measurement screen</string>
+    <string name="settings_latency_desc">Open it while mirroring: it shows the time from the tablet drawing a frame to the screen showing it.</string>
     <string name="latency_hint">The screen shows \"end-to-end … ms\" in its info bar. Manual method: photograph the tablet and the screen together; the difference between the two clocks is the latency.</string>
     <string name="action_guide">How do I connect?</string>
     <string name="guide_link_desc">Step-by-step guide and common problems</string>
@@ -236,7 +237,7 @@
     <string name="action_torch_on">Turn flashlight on</string>
     <string name="action_torch_off">Turn flashlight off</string>
     <string name="preset_ultra_low">Very weak network</string>
-    <string name="preset_ultra_low_desc">Text stays sharp: the board\'s resolution, 15 fps. Only when the link cannot carry even Weak network.</string>
+    <string name="preset_ultra_low_desc">Only if Weak network is not enough. Text stays sharp, motion is less smooth.</string>
     <string name="err_client_isolation">The network may be isolating devices</string>
     <string name="err_client_isolation_body">Both devices appear to be on the same network, but the connection timed out. Client isolation (AP Isolation) may be enabled on the school Wi-Fi or hotspot. Check that CastHop is open on the board and port 47800 is allowed, or retry with QR/IP.</string>
     <string name="step_searching">Searching for board…</string>

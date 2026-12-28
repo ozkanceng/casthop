@@ -9,9 +9,10 @@ CastHop remembers every screen you have connected to, so next lesson you reconne
 WHAT YOU CAN DO
 • Show your tablet screen and app audio on the smart board: PDFs, slides, videos, digital notebooks and drawing apps.
 • Mirror the camera: send a book, notebook or worksheet to the board and use the tablet as a document camera.
+• Write on the whiteboard: use the pen, highlighter and eraser on a blank page, a PDF or a picture, and share it as a PDF.
 • Hold the tablet in landscape or portrait; the picture follows the rotation without interruption.
 • If the network slows down, picture quality adjusts automatically so delay does not build up.
-• On a Pardus board, tap the screen while mirroring to save a screenshot.
+• On a Pardus board, tap the screen while mirroring to write on the shared picture with a pen, freeze it or save a screenshot.
 
 WHERE YOU CAN MIRROR
 • Pardus ETAP 23 smart boards

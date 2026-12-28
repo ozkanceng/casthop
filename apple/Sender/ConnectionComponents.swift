@@ -99,9 +99,7 @@ struct OtpCodeInput: View {
         }
         .offset(x: shakeOffset)
         .onAppear {
-            withAnimation(.easeInOut(duration: 0.75).repeatForever(autoreverses: true)) {
-                pulse = true
-            }
+            pulse = true
             if autoFocus && enabled {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { isFocused = true }
             }
@@ -128,6 +126,9 @@ private struct OtpDigitCell: View {
     let width: CGFloat
     let height: CGFloat
     let fontSize: CGFloat
+
+    // Only on what pulses: a repeating animation around the whole view would keep moving its layout, too.
+    private static let pulsing = Animation.easeInOut(duration: 0.75).repeatForever(autoreverses: true)
 
     private var filled: Bool { digit != nil }
 
@@ -169,7 +170,8 @@ private struct OtpDigitCell: View {
         ZStack {
             RoundedRectangle(cornerRadius: 14)
                 .fill(backgroundColor)
-                .overlay(RoundedRectangle(cornerRadius: 14).stroke(borderColor, lineWidth: borderWidth))
+                .overlay(RoundedRectangle(cornerRadius: 14).stroke(borderColor, lineWidth: borderWidth)
+                    .animation(Self.pulsing, value: pulse))
                 .shadow(color: active ? Tokens.primary.opacity(0.16) : .clear, radius: 6, y: 2)
 
             if let digit {
@@ -183,6 +185,7 @@ private struct OtpDigitCell: View {
                     .fill(Tokens.primary)
                     .frame(width: 2.5, height: 26)
                     .opacity(pulse ? 1 : 0.15)
+                    .animation(Self.pulsing, value: pulse)
             }
         }
         .frame(width: width, height: height)
@@ -425,13 +428,10 @@ struct BoardSkeletonList: View {
                 .background(Tokens.surface, in: RoundedRectangle(cornerRadius: Tokens.radius))
                 .overlay(RoundedRectangle(cornerRadius: Tokens.radius).stroke(Tokens.outlineVariant.opacity(0.6), lineWidth: 1))
                 .opacity(shimmer ? 0.85 : 0.4)
+                .animation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true), value: shimmer)
             }
         }
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.8).repeatForever(autoreverses: true)) {
-                shimmer = true
-            }
-        }
+        .onAppear { shimmer = true }
     }
 }
 
@@ -489,6 +489,7 @@ struct LivePillBadge: View {
                 .frame(width: 8, height: 8)
                 .scaleEffect(pulse ? 1.25 : 0.85)
                 .opacity(pulse ? 1 : 0.45)
+                .animation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true), value: pulse)
             Text("Live")
                 .font(.caption.weight(.bold))
                 .foregroundStyle(Tokens.onTertiaryContainer)
@@ -496,10 +497,6 @@ struct LivePillBadge: View {
         .padding(.horizontal, 10)
         .padding(.vertical, 5)
         .background(Tokens.tertiaryContainer, in: Capsule())
-        .onAppear {
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) {
-                pulse = true
-            }
-        }
+        .onAppear { pulse = true }
     }
 }

@@ -76,19 +76,20 @@ class AppSettings(context: Context) {
         get() = prefs.getLong(KEY_LAST_UPDATE_CHECK_MS, 0L)
         set(value) = prefs.edit { putLong(KEY_LAST_UPDATE_CHECK_MS, value) }
 
-    private companion object {
-        const val KEY_DEVICE_ID = "device_id"
-        const val KEY_PRESET = "preset"
+    companion object {
         /** Balanced: school Wi-Fi rarely carries the best preset without freezes. A choice the teacher saved stays. */
         val DEFAULT_PRESET = Preset.BALANCED
-        const val KEY_AUDIO = "audio"
-        const val KEY_CAMERA_MODE = "camera_mode"
-        const val KEY_HEVC = "hevc"
-        const val KEY_LONG_SIDE = "override_long_side"
-        const val KEY_FPS = "override_fps"
-        const val KEY_MAX_BITRATE = "override_max_bitrate"
-        const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
-        const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
-        const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
+
+        private const val KEY_DEVICE_ID = "device_id"
+        private const val KEY_PRESET = "preset"
+        private const val KEY_AUDIO = "audio"
+        private const val KEY_CAMERA_MODE = "camera_mode"
+        private const val KEY_HEVC = "hevc"
+        private const val KEY_LONG_SIDE = "override_long_side"
+        private const val KEY_FPS = "override_fps"
+        private const val KEY_MAX_BITRATE = "override_max_bitrate"
+        private const val KEY_AUTO_CHECK_UPDATES = "auto_check_updates"
+        private const val KEY_SKIPPED_UPDATE_VERSION = "skipped_update_version"
+        private const val KEY_LAST_UPDATE_CHECK_MS = "last_update_check_ms"
     }
 }

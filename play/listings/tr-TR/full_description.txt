@@ -9,9 +9,10 @@ Bir kez bağlandığınız ekranı uygulama hatırlar; sonraki derslerde tek dok
 NELER YAPABİLİRSİNİZ
 • Tablet ekranını ve uygulama sesini akıllı tahtada gösterin: PDF, sunum, video, EBA, dijital defter ve çizim uygulamaları.
 • Kamerayı yansıtın: kitap, defter veya belgeyi tablet kamerasıyla tahtaya aktarın; belge kamerası gibi kullanın.
+• Beyaz tahtaya yazın: boş sayfa, PDF veya resim üzerine kalem, fosforlu ve silgiyle yazın, PDF olarak paylaşın.
 • Tableti yatay ya da dikey tutun; görüntü yönü kesintisiz uyum sağlar.
 • Ağ yavaşlarsa görüntü kalitesi kendiliğinden ayarlanır, gecikme birikmez.
-• Pardus tahtada yansıtma sırasında ekrana dokunup ekran görüntüsü kaydedin.
+• Pardus tahtada yansıtma sırasında ekrana dokunun: paylaşılan görüntünün üzerine kalemle yazın, görüntüyü dondurun, ekran görüntüsü kaydedin.
 
 NEREYE YANSITABİLİRSİNİZ
 • Pardus ETAP 23 akıllı tahtalar

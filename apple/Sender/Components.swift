@@ -190,6 +190,26 @@ struct CheckList: View {
     }
 }
 
+/// Side by side on an iPad, one under the other on an iPhone or in a narrow window.
+struct TwoColumns<First: View, Second: View>: View {
+    @ViewBuilder var first: First
+    @ViewBuilder var second: Second
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: Tokens.space4) {
+                // Without an ideal width the texts ask for room for a single line, and two columns never fit.
+                first.frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity)
+                second.frame(minWidth: 340, idealWidth: 340, maxWidth: .infinity)
+            }
+            VStack(spacing: Tokens.space4) {
+                first
+                second
+            }
+        }
+    }
+}
+
 /// A tappable navigation card with optional subtitle and trailing badge.
 struct NavigationCard: View {
     let title: Text
@@ -209,9 +229,10 @@ struct NavigationCard: View {
                         .foregroundStyle(Tokens.onSurface)
                         .lineLimit(2)
                     subtitle?
-                        .font(.subheadline.monospaced())
+                        .font(.subheadline)
                         .foregroundStyle(Tokens.onSurfaceVariant)
-                        .lineLimit(1)
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(2)
                 }
                 Spacer(minLength: 0)
                 if let badgeSystemName {

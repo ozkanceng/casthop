@@ -1,3 +1,4 @@
-First release: mirror your iPhone or iPad screen (and camera) wirelessly to Pardus ETAP smart boards, Android TV, Windows and Mac.
-
-The Android app is now live on Google Play: https://play.google.com/store/apps/details?id=com.sorumatik.casthop
+• Whiteboard: write on a blank page, a PDF or a picture with your finger or Apple Pencil, and share it as a PDF.
+• New home screen and settings: the board of your lesson is one tap away.
+• Connecting to a remembered board on the first tap is more reliable.
+• Update CastHop on Pardus boards to 0.5.0 too: the board no longer freezes when the connection drops, and you can write on the shared screen with a pen on the board.

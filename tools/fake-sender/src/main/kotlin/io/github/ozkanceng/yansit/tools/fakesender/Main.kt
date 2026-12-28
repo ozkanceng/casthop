@@ -58,7 +58,8 @@ private const val USAGE = """fake-sender — CastHop test göndericisi
   --device-name S     HELLO cihaz adı
   --device-id HEX     16 bayt cihaz kimliği (varsayılan rastgele)
   --request-pairing   kalıcı eşleştirme iste
-  --expect E          stream | reject:<NEDEN>   (varsayılan stream)
+  --expect E          stream | reject:<NEDEN> | board-stop   (varsayılan stream)
+                      board-stop: (mirror) oturum tahtadan bitirilmeli
   --expect-pending    tahta onayı beklemesi (PENDING_APPROVAL) zorunlu
   --hold-ms N         son kareden sonra BYE'dan önce bekleme (varsayılan 1500)
   --result F          sonuç özeti (JSON)
@@ -145,9 +146,9 @@ private fun parseArgs(args: Array<String>): Options {
     m["--pin"]?.let { pin = it }
     if (uri.isNullOrEmpty()) usage("--uri veya --pairing-file gerekli")
     val expect = m["--expect"] ?: "stream"
-    if (expect != "stream" && !expect.startsWith("reject:")) usage("--expect: stream | reject:<NEDEN>")
+    if (expect != "stream" && expect != "board-stop" && !expect.startsWith("reject:")) usage("--expect: stream | reject:<NEDEN> | board-stop")
     val input = m["--input"]?.let(::File)
-    if (expect == "stream" && (input == null || !input.isFile)) usage("akış için --input dosyası gerekli")
+    if (!expect.startsWith("reject:") && (input == null || !input.isFile)) usage("akış için --input dosyası gerekli")
     return Options(
         uri = uri!!,
         pin = pin,
@@ -449,7 +450,8 @@ private fun streamWithMirrorSession(
         summary["sender_dropped"] = JsonPrimitive(st.droppedFrames)
     }
     println("MirrorSession: ${source.framesProduced.get()} kare, RESUME ${mirror.resumeCount.get()}, son: $end")
-    return finished && end == SessionEnd.Local(ByeReason.USER_STOP)
+    val expected = if (o.expect == "board-stop") SessionEnd.Remote(ByeReason.USER_STOP) else SessionEnd.Local(ByeReason.USER_STOP)
+    return finished && end == expected
 }
 
 fun main(args: Array<String>) {
@@ -522,7 +524,7 @@ fun main(args: Array<String>) {
         }
         is HelloOutcome.Accepted -> {
             println("WELCOME: ${outcome.session.welcome.receiverName}")
-            if (o.expect != "stream") {
+            if (o.expect.startsWith("reject:")) {
                 ok = false
                 outcome.session.control.send(ControlMessage.Bye(ByeReason.USER_STOP))
                 outcome.session.close()

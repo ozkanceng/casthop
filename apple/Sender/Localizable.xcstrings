@@ -47,23 +47,6 @@
         }
       }
     },
-    "1080p, 60 fps. 5 GHz Wi-Fi recommended.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1080p, 60 fps. 5 GHz Wi-Fi recommended."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "1080p, 60 fps. 5 GHz Wi-Fi önerilir."
-          }
-        }
-      }
-    },
     "6-digit code on the board": {
       "extractionState": "manual",
       "localizations": {
@@ -740,23 +723,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Güncellemeler denetleniyor…"
-          }
-        }
-      }
-    },
-    "Checking…": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Checking…"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Denetleniyor…"
           }
         }
       }
@@ -1441,6 +1407,23 @@
         }
       }
     },
+    "For crowded or 2.4 GHz networks and phone hotspots. Text stays sharp.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For crowded or 2.4 GHz networks and phone hotspots. Text stays sharp."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalabalık veya 2,4 GHz ağ ve telefon hotspot'u için. Yazılar net kalır."
+          }
+        }
+      }
+    },
     "Forget": {
       "extractionState": "manual",
       "localizations": {
@@ -1811,23 +1794,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kayıp"
-          }
-        }
-      }
-    },
-    "Lower bitrate, smooth motion.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Lower bitrate, smooth motion."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Daha düşük bit hızı, akıcı görüntü."
           }
         }
       }
@@ -2359,6 +2325,23 @@
         }
       }
     },
+    "Only if Weak network is not enough. Text stays sharp, motion is less smooth.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only if Weak network is not enough. Text stays sharp, motion is less smooth."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnız Zayıf ağ da yetmiyorsa. Yazılar net kalır, hareket seyrekleşir."
+          }
+        }
+      }
+    },
     "Only values supported by this tablet are shown. The board and network may still lower them.": {
       "extractionState": "manual",
       "localizations": {
@@ -2801,23 +2784,6 @@
         }
       }
     },
-    "Privacy": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Privacy"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gizlilik"
-          }
-        }
-      }
-    },
     "Privacy policy": {
       "extractionState": "manual",
       "localizations": {
@@ -2882,6 +2848,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Son kullanılan adresler"
+          }
+        }
+      }
+    },
+    "Recommended": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Recommended"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Önerilen"
           }
         }
       }
@@ -3192,6 +3175,23 @@
         }
       }
     },
+    "Set all to Auto": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set all to Auto"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tümünü Otomatik yap"
+          }
+        }
+      }
+    },
     "Settings": {
       "extractionState": "manual",
       "localizations": {
@@ -3222,6 +3222,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "PDF olarak paylaş"
+          }
+        }
+      }
+    },
+    "Sharp text and smooth motion with less data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharp text and smooth motion with less data."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yazılar net, hareket akıcı; daha az veri kullanır."
+          }
+        }
+      }
+    },
+    "Sharpest picture, smooth motion. 5 GHz Wi-Fi recommended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharpest picture, smooth motion. 5 GHz Wi-Fi recommended."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En keskin görüntü, akıcı hareket. 5 GHz Wi-Fi önerilir."
           }
         }
       }
@@ -3566,40 +3600,6 @@
         }
       }
     },
-    "Text stays sharp: the board's resolution, 15 fps. Only when the link cannot carry even Weak network.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text stays sharp: the board's resolution, 15 fps. Only when the link cannot carry even Weak network."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yazılar net kalır: tahtanın çözünürlüğü, 15 fps. Yalnız bağlantı Zayıf ağ ayarını da taşıyamıyorsa."
-          }
-        }
-      }
-    },
-    "Text stays sharp: the board's resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Text stays sharp: the board's resolution, 30 fps, low bitrate. For crowded or 2.4 GHz networks and phone hotspots."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Yazılar net kalır: tahtanın çözünürlüğü, 30 fps, düşük bit hızı. Kalabalık, 2,4 GHz ağ ve telefon hotspot'u için."
-          }
-        }
-      }
-    },
     "The PDF could not be prepared. Check that the device has free space.": {
       "extractionState": "manual",
       "localizations": {
@@ -3833,7 +3833,7 @@
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tablet ve ekran aynı Wi-Fi ağında olmalı. Okul ağı cihazların birbirini görmesini engelliyor olabilir: tabletin hotspot'unu açıp ekranyı ona bağlamayı deneyin."
+            "value": "Tablet ve ekran aynı Wi-Fi ağında olmalı. Okul ağı cihazların birbirini görmesini engelliyor olabilir: tabletin hotspot'unu açıp ekranı ona bağlamayı deneyin."
           }
         }
       }
@@ -4208,23 +4208,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Tablet uygulamasını ve karşı cihazdaki CastHop'u güncelleyin."
-          }
-        }
-      }
-    },
-    "Updates": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Updates"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Güncellemeler"
           }
         }
       }

@@ -1,3 +1,4 @@
-İlk sürüm: iPhone ve iPad ekranınızı (ve kameranızı) Pardus ETAP akıllı tahtaya, Android TV'ye, Windows ve Mac'e kablosuz yansıtın.
-
-Android sürümü Google Play'de yayında: https://play.google.com/store/apps/details?id=com.sorumatik.casthop
+• Beyaz tahta: boş sayfaya, PDF'e veya resme parmakla ya da Apple Pencil ile yazın, PDF olarak paylaşın.
+• Yeni ana ekran ve ayarlar: dersteki tahta tek dokunuş uzakta.
+• Hatırlanan tahtaya ilk dokunuşta bağlanma daha güvenilir.
+• Pardus tahtadaki CastHop'u da 0.5.0'a güncelleyin: bağlantı kopunca tahta donmaz ve paylaşılan ekranın üzerine tahtada kalemle yazılır.
