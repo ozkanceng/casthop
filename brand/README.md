@@ -24,4 +24,4 @@ brand/build.sh
 
 Betik macOS'ta çalışır (`swiftc`, ImageMagick). Apple PNG'lerini, Windows `.ico` dosyasını, alıcı SVG'sini ve site görsellerini yazar.
 
-Android simgeleri elle yazılmış vektördür: `android/{app,tv}/src/main/res/drawable/`. Logo değişirse `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `ic_notification.xml` ve `banner.xml` de güncellenir. Uyarlanabilir simgede işaret 66 dp güvenli alana sığar: 512 birimlik çizim 0,1634 ile küçültülür.
+Android simgeleri elle yazılmış vektördür: `android/{app,tv}/src/main/res/drawable/`. Logo değişirse `ic_launcher_foreground.xml`, `ic_launcher_monochrome.xml`, `ic_notification.xml`, `ic_logo.xml` (uygulama başlığı) ve `banner.xml` de güncellenir. Uyarlanabilir simgede işaret 66 dp güvenli alana sığar: 512 birimlik çizim 0,1634 ile küçültülür.

@@ -78,6 +78,9 @@ private val DarkColors = darkColorScheme(
     surfaceContainerHighest = Color(0xFF32353A),
 )
 
+/** The logo's amber, for drawings only: too light for text. */
+val BrandAmber = Color(0xFFFFA52E)
+
 private val YansitShapes = Shapes(
     small = RoundedCornerShape(12.dp),
     medium = RoundedCornerShape(16.dp),

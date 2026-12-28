@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -34,12 +35,12 @@ import androidx.compose.material.icons.automirrored.rounded.HelpOutline
 import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Draw
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lan
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.Settings
@@ -85,7 +86,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -132,6 +135,7 @@ class HomeActions(
     val onDismiss: () -> Unit,
     val onSettings: () -> Unit,
     val onGuide: () -> Unit,
+    val onWhiteboard: () -> Unit,
 )
 
 /**
@@ -185,7 +189,12 @@ fun HomeScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.app_name), color = MaterialTheme.colorScheme.primary) },
+                title = {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Image(painterResource(R.drawable.ic_logo), contentDescription = null, modifier = Modifier.size(32.dp))
+                        Text(stringResource(R.string.app_name), color = MaterialTheme.colorScheme.primary)
+                    }
+                },
                 actions = {
                     if (idle) {
                         IconButton(onClick = actions.onGuide) {
@@ -290,11 +299,21 @@ private fun ConnectView(
             )
         }
     }
+    val whiteboard: @Composable () -> Unit = {
+        NavigationCard(
+            title = stringResource(R.string.whiteboard),
+            subtitle = stringResource(R.string.whiteboard_link_desc),
+            icon = Icons.Rounded.Draw,
+            onClick = actions.onWhiteboard,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
     val second: @Composable () -> Unit = {
         if (primary == null) {
             SectionCard(stringResource(R.string.guide_quick_title), Modifier.fillMaxWidth()) {
                 StepList(GuideSteps.qr)
             }
+            whiteboard()
             NavigationCard(
                 title = stringResource(R.string.action_guide),
                 subtitle = stringResource(R.string.guide_link_desc),
@@ -319,6 +338,7 @@ private fun ConnectView(
             }
             SectionTitle(R.string.home_new_board)
             NewBoardButtons(actions, withQr = true)
+            whiteboard()
         }
         version()
     }
@@ -378,7 +398,7 @@ private fun NewBoardButtons(actions: HomeActions, withQr: Boolean) {
         if (withQr) {
             WayButton(R.string.home_way_qr, R.string.action_scan_qr, Icons.Rounded.QrCodeScanner, actions.onScan, each)
         }
-        WayButton(R.string.home_way_code, R.string.action_code, Icons.Rounded.Pin, actions.onCode, each)
+        WayButton(R.string.home_way_code, R.string.action_code, ImageVector.vectorResource(R.drawable.ic_board_code), actions.onCode, each)
         WayButton(R.string.home_way_ip, R.string.action_manual_ip, Icons.Rounded.Lan, actions.onManualIp, each)
     }
 }
@@ -642,6 +662,12 @@ private fun SessionView(state: MirrorState, actions: HomeActions) {
                 } else {
                     FilledTonalButton(onClick = actions.onPause, modifier = width.heightIn(min = 64.dp)) {
                         ButtonLabel(R.string.action_pause, Icons.Rounded.Pause)
+                    }
+                }
+                // The camera is mirrored instead of the screen then: nobody would see the whiteboard.
+                if (state.cameraSize == null) {
+                    OutlinedButton(onClick = actions.onWhiteboard, modifier = width.heightIn(min = 56.dp)) {
+                        ButtonLabel(R.string.whiteboard, Icons.Rounded.Draw)
                     }
                 }
                 BigButton(R.string.action_stop_mirroring, Icons.Rounded.Stop, actions.onStop, width, destructive = true)
@@ -959,7 +985,7 @@ private fun audioText(a: AudioState): Int = when (a) {
     AudioState.FAILED -> R.string.audio_failed
 }
 
-private val previewActions = HomeActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {})
+private val previewActions = HomeActions({}, {}, {}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}, {}, {}, {}, {})
 private val previewBoard = RememberedBoard(
     name = "etap",
     hosts = listOf("192.168.43.102"),

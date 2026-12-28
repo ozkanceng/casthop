@@ -122,6 +122,8 @@ Bit hızları ön ayarın referans boyutundaki (kamera sütunu) 16:9 kare ve kar
 
 **UI (Compose):** Ana ekran tek büyük buton; bağlantı sırasında durum kartı (gecikme/FPS/bit hızı), Duraklat/Durdur; hatırlanan tahtalar listesi; ayarlar (ön ayar, gelişmiş, ses, tema, dil). TR varsayılan, EN; Material 3 dinamik/karanlık tema.
 
+**Beyaz tahta (`whiteboard/`, `ui/WhiteboardScreen.kt`):** yalnız uygulamanın içinde çizilir ve tahtaya ekran yansıtmayla gider; protokolü ve gönderim hattını bilmez. `Ink`, `WhiteboardStore` ve `PdfWriter` Android sınıfı kullanmaz, JVM testlerinden geçer. Sayfanın uzun kenarı her zaman 1600 birimdir. `WhiteboardView` biten çizgileri fosforlu ve kalem olmak üzere iki resimde tutar; yeni çizgi, silme ve geri almada yalnız değişen yer yeniden çizilir. PDF'in yalnız görünen sayfası ve iki komşusu bellektedir; yakınlaştırınca görünen parça ekran çözünürlüğünde yeniden çizilir. Her çizgi biter bitmez tek dosya iş parçacığında geçici dosya + yer değiştirme ile yazılır. iOS'ta aynı düzen `apple/Sender/Whiteboard*.swift` (PencilKit, PDFKit) ve `CastHopSender/WhiteboardStore.swift` içindedir.
+
 **QR tarama:** CameraX + `zxing-cpp` Android sarmalayıcısı (Apache-2.0, Google Play Hizmetleri gerektirmez → F-Droid uyumlu).
 
 ### 2.2 Pardus alıcı (`/receiver`)

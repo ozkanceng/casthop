@@ -616,3 +616,22 @@ Hazırlık: en az iki kayıtlı tahta; biri aynı ağda ve açık, diğeri kapal
 | 6 | Son tahtayı da unutun | Çizim, **Ekrana Bağlan** ve 3 adım görünür | ☐ |
 | 7 | Tableti yatay ve dikey tutun, koyu temayı ve en büyük yazıyı açın | Tahta adı ve `#XXXX` kesilmez, düğmeler üst üste binmez | ☐ |
 | 8 | TalkBack / VoiceOver ile ekranı gezin | Tahta adları, "seçenekleri" menüsü, seçili Ekran/Kamera ve QR, Kod, IP düğmeleri anlaşılır okunur | ☐ |
+
+## Tablette beyaz tahta (gerçek Android tablet, iPad ve telefon)
+
+Hazırlık: 50+ sayfalık bir PDF, parola korumalı bir PDF, dikey çekilmiş bir fotoğraf; varsa dokunmatik kalem (S Pen, Apple Pencil).
+
+| # | Adım | Beklenen | Sonuç |
+|---|---|---|---|
+| 1 | Yansıtırken **Beyaz tahta** → **Yeni beyaz tahta**; parmakla hızlı ve yavaş yazın | Çizgi parmağı gecikmeden izler, tahtada da görünür; yansıtma kopmaz | ☐ |
+| 2 | Fosforluyla yazının üstünden geçin, silgiyle ortadan silin, geri alıp yineleyin | Yazı okunur kalır; silgi yalnız değdiği yeri siler; her basış bir işlem | ☐ |
+| 3 | İki parmakla yakınlaştırıp kaydırın | Sayfaya iz bırakmaz; durunca yazı ve PDF netleşir | ☐ |
+| 4 | Dokunmatik kalemle yazın, elinizi ekrana dayayın | İlk dokunuştan sonra **Yalnız kalemle yaz** açılır; avuç içi iz bırakmaz, parmak kaydırır | ☐ |
+| 5 | Kalemin düğmesi (Android) veya çift dokunuşu (Apple Pencil) | Android: basılıyken siler; iPad: silgi ve kalem arasında geçer | ☐ |
+| 6 | 50+ sayfalık PDF'i açın, sonuna kadar gezin. Android: `adb shell dumpsys meminfo com.sorumatik.casthop` | Sayfalar doğru yönde ve net; bellek sayfa sayısıyla büyümez | ☐ |
+| 7 | Parola korumalı PDF'i, sonra dikey fotoğrafı açın | PDF için parolasız kopya istenir; fotoğraf dik durur | ☐ |
+| 8 | Yazdıktan hemen sonra uygulamayı son uygulamalardan kapatın, yeniden açın | Son çizgi, sayfa ve belge yerindedir | ☐ |
+| 9 | PDF ve resim sayfaları olan belgeyi **PDF olarak paylaş** ile gönderip başka cihazda açın | Bütün sayfalar, yazılar ve fosforlular yerindedir; iptal çalışır | ☐ |
+| 10 | Tableti döndürün; koyu tema ve telefon | Yazı sayfadaki yerinde kalır, kâğıt beyazdır, araçlara ulaşılır | ☐ |
+| 11 | Sayfa ve belge silin | Önce sorulur; listeden kalkar | ☐ |
+| 12 | TalkBack / VoiceOver ile araçları gezin | Araç, renk, kalınlık ve sayfa adları okunur, seçili olan belirtilir | ☐ |

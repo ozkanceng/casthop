@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The code a board shows: "123" on a screen. The same drawing as BoardCodeIcon in the iOS app. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.7"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M4,3.5 H20 A2.2,2.2 0 0 1 22.2,5.7 V14.8 A2.2,2.2 0 0 1 20,17 H4 A2.2,2.2 0 0 1 1.8,14.8 V5.7 A2.2,2.2 0 0 1 4,3.5 Z M12,17 V20.6 M8,20.6 H16" />
+    <path
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.4"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M5.4,8.5 L6.9,7.5 V13 M10.3,8.8 C10.3,7.1 13.6,7.1 13.6,8.9 C13.6,10.3 10.3,11.4 10.3,13 H13.8 M16.4,8.1 C17,7.2 19.2,7.3 19.2,8.8 C19.2,9.8 18.3,10.1 17.7,10.1 C18.4,10.1 19.4,10.5 19.4,11.6 C19.4,13.3 16.9,13.4 16.2,12.3" />
+</vector>

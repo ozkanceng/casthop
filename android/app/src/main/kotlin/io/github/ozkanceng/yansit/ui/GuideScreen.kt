@@ -20,7 +20,6 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Gavel
 import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.QrCodeScanner
 import androidx.compose.material.icons.rounded.ReportProblem
@@ -40,9 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -145,7 +146,7 @@ fun GuideScreen(onScan: () -> Unit, onCode: () -> Unit, onBack: () -> Unit) {
                         Text(stringResource(R.string.guide_qr_action), style = MaterialTheme.typography.titleMedium)
                     }
                 }
-                SectionCard(stringResource(R.string.guide_code_title), Modifier.fillMaxWidth(), Icons.Rounded.Pin) {
+                SectionCard(stringResource(R.string.guide_code_title), Modifier.fillMaxWidth(), ImageVector.vectorResource(R.drawable.ic_board_code)) {
                     StepList(GuideSteps.code)
                     OutlinedButton(onClick = onCode, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
                         Text(stringResource(R.string.action_code), style = MaterialTheme.typography.titleMedium)

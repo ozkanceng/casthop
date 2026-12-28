@@ -98,10 +98,12 @@ Kabul: 1080p60 akışta çizim sırasında atılan kare artmaz.
 3. Diğer tahtalar tek satır; yıldız, ad değiştir ve unut ⋮ menüsünde.
 4. Altta eşit üç düğme: QR · Kod · IP.
 5. Kayıtlı tahta yokken: küçük çizim, büyük QR düğmesi, 3 adım.
-6. **Beyaz tahta** girişi Paket 5 ile eklenir.
+6. **Beyaz tahta** girişi Paket 5 ile eklenir (eklendi).
 7. Telefon, tablet, yatay, koyu tema, büyük yazı ve TalkBack/VoiceOver denetlenir; renk ve boşluk yalnız tema token'larından gelir. Play ve App Store görüntüleri yenilenir.
 
 ### Paket 5 — Tablette beyaz tahta (`android/app`, `apple/Sender`)
+
+**Durum (2026-12-28):** Kodlandı. `androidx.ink` 1.0 eklenmedi: silgisi yalnız bütün çizgiyi siliyor, uygulamaya ~2 MB yerel kütüphane getiriyor ve PDF çıktısında işe yaramıyor. Çizim, tahta kalemindeki yöntemle saf Kotlin'dedir (`whiteboard/Ink.kt`); yeni bağımlılık yok. `PdfDocument` bütün sayfaları bellekte tuttuğu için PDF, sayfa sayfa yazan küçük `PdfWriter` ile üretilir. iPad simülatöründe 51 sayfalık belgede bellek sayfa çevirirken 69 MB, PDF yazarken en çok 92 MB oldu; kapatılan uygulamada son çizgi yerindeydi. Kalan: Android'de PDF açma (yerel testlerde `PdfRenderer` çalışmıyor), dokunmatik kalem ve bellek denetimi gerçek cihazda (`docs/TESTING.md`, "Tablette beyaz tahta").
 
 1. Android'de Compose tuvali, iOS'ta PencilKit. Android'de `androidx.ink` kararlı sürümü değerlendirilir; eklenirse `docs/THIRD_PARTY.md` güncellenir.
 2. Kalem, fosforlu, silgi, geri al/yinele, çok sayfa, 16:9 sayfa, yalnız kalem modu (avuç içi reddi).
@@ -117,7 +119,7 @@ Kabul: 50 sayfalık PDF'te bellek sınırlı kalır (yalnız görünen sayfa ve 
 2. Alıcı: `receiver/ci/build-and-test.sh`, ayrıca `-DYANSIT_SANITIZE=ON` (iş parçacığı değişikliği).
 3. Apple: `CastHopKit` testleri ve gönderici derlemesi.
 4. Uçtan uca `tools/integration/run.sh`; yeni senaryolar: ağ gider, Avahi takılır, kopukken Bitir.
-5. TR/EN metinler, `CHANGELOG.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`.
+5. TR/EN metinler, `CHANGELOG.md`, `docs/ARCHITECTURE.md`, `docs/TESTING.md`. `site/privacy.html` "Cihazınızda saklananlar" bölümüne beyaz tahta belgeleri eklenir (TR ve EN, tarihle).
 6. Yayınlanacak `.deb`, donmuş (`SIGSTOP`) 0.4.6'nın üstüne kurularak denenir.
 7. Gerçek tahta denetimi kullanıcıda: hotspot'u kapat, tableti kilitle, tahtanın Wi-Fi'ını kes; her seferinde ekran yanıt vermeli.
 

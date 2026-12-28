@@ -18,6 +18,7 @@ struct SenderApp: App {
                         case .discover: DiscoverView()
                         case .pin(let id): PinView(id: id)
                         case .manualIp: ManualIpView()
+                        case .whiteboard: WhiteboardView()
                         }
                     }
             }

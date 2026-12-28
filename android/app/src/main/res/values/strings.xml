@@ -301,4 +301,57 @@
     <string name="update_status_available">Yeni sürüm hazır: v%1$s</string>
     <string name="update_status_up_to_date">CastHop güncel (v%1$s).</string>
     <string name="update_status_failed">Güncellemeler denetlenemedi. İnternet bağlantısını kontrol edin.</string>
+
+    <!-- Whiteboard -->
+    <string name="whiteboard">Beyaz tahta</string>
+    <string name="whiteboard_link_desc">Yazın, PDF ve resim açın. Yansıtırken tahtada görünür.</string>
+    <string name="whiteboard_new">Yeni beyaz tahta</string>
+    <string name="whiteboard_open_pdf">PDF aç</string>
+    <string name="whiteboard_open_photo">Resim aç</string>
+    <string name="whiteboard_empty">Yazdıklarınız burada, yalnız bu cihazda saklanır.</string>
+    <string name="whiteboard_info">%1$s · %2$s</string>
+    <string name="whiteboard_delete">Sil</string>
+    <string name="whiteboard_delete_desc">%1$s belgesini sil</string>
+    <string name="whiteboard_delete_title">“%1$s” silinsin mi?</string>
+    <string name="whiteboard_delete_page_title">%1$d. sayfa silinsin mi?</string>
+    <string name="whiteboard_delete_body">Bu işlem geri alınamaz.</string>
+    <string name="whiteboard_pen">Kalem</string>
+    <string name="whiteboard_highlighter">Fosforlu</string>
+    <string name="whiteboard_eraser">Silgi</string>
+    <string name="whiteboard_undo">Geri al</string>
+    <string name="whiteboard_redo">Yinele</string>
+    <string name="whiteboard_previous">Önceki sayfa</string>
+    <string name="whiteboard_next">Sonraki sayfa</string>
+    <string name="whiteboard_page">%1$d / %2$d</string>
+    <string name="whiteboard_page_desc">Sayfa %1$d / %2$d</string>
+    <string name="whiteboard_go">Git</string>
+    <string name="whiteboard_add_page">Sayfa ekle</string>
+    <string name="whiteboard_more">Diğer seçenekler</string>
+    <string name="whiteboard_add_pdf">PDF ekle</string>
+    <string name="whiteboard_add_photo">Resim ekle</string>
+    <string name="whiteboard_share">PDF olarak paylaş</string>
+    <string name="whiteboard_clear_page">Sayfayı temizle</string>
+    <string name="whiteboard_delete_page">Sayfayı sil</string>
+    <string name="whiteboard_pen_only">Yalnız kalemle yaz</string>
+    <string name="whiteboard_opening">Açılıyor…</string>
+    <string name="whiteboard_exporting">PDF hazırlanıyor…</string>
+    <string name="whiteboard_err_save">Kaydedilemedi. Cihazda boş yer olduğunu denetleyin; bir sonraki çizgide yeniden denenir.</string>
+    <string name="whiteboard_err_open">Bu sayfa veya belge açılamadı.</string>
+    <string name="whiteboard_err_delete">Belge tam olarak silinemedi.</string>
+    <string name="whiteboard_err_locked">Bu PDF parola korumalı. Parolasız bir kopyasını açın.</string>
+    <string name="whiteboard_err_import">Dosya açılamadı. Bozuk olabilir ya da cihazda yer kalmamış olabilir.</string>
+    <string name="whiteboard_err_export">PDF hazırlanamadı. Cihazda boş yer olduğunu denetleyin.</string>
+    <string name="color_red">Kırmızı</string>
+    <string name="color_blue">Mavi</string>
+    <string name="color_green">Yeşil</string>
+    <string name="color_black">Siyah</string>
+    <string name="color_yellow">Sarı</string>
+    <string name="color_pink">Pembe</string>
+    <string name="width_thin">İnce</string>
+    <string name="width_medium">Orta</string>
+    <string name="width_thick">Kalın</string>
+    <plurals name="whiteboard_pages">
+        <item quantity="one">%d sayfa</item>
+        <item quantity="other">%d sayfa</item>
+    </plurals>
 </resources>

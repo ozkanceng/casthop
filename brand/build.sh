@@ -15,6 +15,7 @@ ios="$root/apple/Sender/Assets.xcassets/AppIcon.appiconset"
 rec="$root/apple/Receiver/Assets.xcassets/AppIcon.appiconset"
 opaque casthop-icon-square.svg "$ios/icon-1024.png" 1024 1024
 opaque casthop-icon-square.svg "$rec/icon-1024.png" 1024 1024
+cp "$here/casthop-icon.svg" "$root/apple/Sender/Assets.xcassets/Logo.imageset/casthop-icon.svg"
 for size in 16 32 64; do render apple-mac-small.svg "$rec/mac-$size.png" "$size" "$size"; done
 for size in 128 256 512 1024; do render apple-mac.svg "$rec/mac-$size.png" "$size" "$size"; done
 

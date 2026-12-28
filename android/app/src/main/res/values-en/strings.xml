@@ -300,4 +300,57 @@
     <string name="update_status_available">Update available: v%1$s</string>
     <string name="update_status_up_to_date">CastHop is up to date (v%1$s).</string>
     <string name="update_status_failed">Could not check for updates. Check the internet connection.</string>
+
+    <!-- Whiteboard -->
+    <string name="whiteboard">Whiteboard</string>
+    <string name="whiteboard_link_desc">Write, open PDFs and pictures. The board shows it while you mirror.</string>
+    <string name="whiteboard_new">New whiteboard</string>
+    <string name="whiteboard_open_pdf">Open PDF</string>
+    <string name="whiteboard_open_photo">Open picture</string>
+    <string name="whiteboard_empty">What you write is kept here, on this device only.</string>
+    <string name="whiteboard_info">%1$s · %2$s</string>
+    <string name="whiteboard_delete">Delete</string>
+    <string name="whiteboard_delete_desc">Delete %1$s</string>
+    <string name="whiteboard_delete_title">Delete “%1$s”?</string>
+    <string name="whiteboard_delete_page_title">Delete page %1$d?</string>
+    <string name="whiteboard_delete_body">This cannot be undone.</string>
+    <string name="whiteboard_pen">Pen</string>
+    <string name="whiteboard_highlighter">Highlighter</string>
+    <string name="whiteboard_eraser">Eraser</string>
+    <string name="whiteboard_undo">Undo</string>
+    <string name="whiteboard_redo">Redo</string>
+    <string name="whiteboard_previous">Previous page</string>
+    <string name="whiteboard_next">Next page</string>
+    <string name="whiteboard_page">%1$d / %2$d</string>
+    <string name="whiteboard_page_desc">Page %1$d of %2$d</string>
+    <string name="whiteboard_go">Go</string>
+    <string name="whiteboard_add_page">Add page</string>
+    <string name="whiteboard_more">More options</string>
+    <string name="whiteboard_add_pdf">Add PDF</string>
+    <string name="whiteboard_add_photo">Add picture</string>
+    <string name="whiteboard_share">Share as PDF</string>
+    <string name="whiteboard_clear_page">Clear page</string>
+    <string name="whiteboard_delete_page">Delete page</string>
+    <string name="whiteboard_pen_only">Write with the pen only</string>
+    <string name="whiteboard_opening">Opening…</string>
+    <string name="whiteboard_exporting">Preparing the PDF…</string>
+    <string name="whiteboard_err_save">Could not save. Check that the device has free space; it is tried again with the next line.</string>
+    <string name="whiteboard_err_open">This page or document could not be opened.</string>
+    <string name="whiteboard_err_delete">The document could not be deleted completely.</string>
+    <string name="whiteboard_err_locked">This PDF is protected with a password. Open a copy without one.</string>
+    <string name="whiteboard_err_import">The file could not be opened. It may be damaged, or the device may be out of space.</string>
+    <string name="whiteboard_err_export">The PDF could not be prepared. Check that the device has free space.</string>
+    <string name="color_red">Red</string>
+    <string name="color_blue">Blue</string>
+    <string name="color_green">Green</string>
+    <string name="color_black">Black</string>
+    <string name="color_yellow">Yellow</string>
+    <string name="color_pink">Pink</string>
+    <string name="width_thin">Thin</string>
+    <string name="width_medium">Medium</string>
+    <string name="width_thick">Thick</string>
+    <plurals name="whiteboard_pages">
+        <item quantity="one">%d page</item>
+        <item quantity="other">%d pages</item>
+    </plurals>
 </resources>

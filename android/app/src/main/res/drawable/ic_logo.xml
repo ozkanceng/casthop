@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CastHop icon with its rounded tile, from brand/casthop-icon.svg. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="32dp"
+    android:height="32dp"
+    android:viewportWidth="512"
+    android:viewportHeight="512">
+    <path android:pathData="M116,0 H396 A116,116 0 0 1 512,116 V396 A116,116 0 0 1 396,512 H116 A116,116 0 0 1 0,396 V116 A116,116 0 0 1 116,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="0"
+                android:endX="512"
+                android:endY="512"
+                android:startColor="#FF2388F0"
+                android:endColor="#FF083C96" />
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="72"
+        android:pathData="M375.8,153 A158,158 0 1 0 375.8,359" />
+    <path android:pathData="M234,188 H278 A26,26 0 0 1 304,214 V298 A26,26 0 0 1 278,324 H234 A26,26 0 0 1 208,298 V214 A26,26 0 0 1 234,188 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="208"
+                android:startY="188"
+                android:endX="304"
+                android:endY="324"
+                android:startColor="#FFFFCB57"
+                android:endColor="#FFFF9326" />
+        </aapt:attr>
+    </path>
+    <path android:pathData="M370,256 a44,44 0 1 0 88,0 a44,44 0 1 0 -88,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="370"
+                android:startY="212"
+                android:endX="458"
+                android:endY="300"
+                android:startColor="#FFFFCB57"
+                android:endColor="#FFFF9326" />
+        </aapt:attr>
+    </path>
+</vector>

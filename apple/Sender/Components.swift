@@ -25,6 +25,8 @@ enum Tokens {
     static let onError = dynamic(0xFFFFFF, 0x690005)
     static let errorContainer = dynamic(0xFFDAD6, 0x93000A)
     static let onErrorContainer = dynamic(0x410002, 0xFFDAD6)
+    /// The logo's amber, for drawings only: too light for text.
+    static let brandAmber = dynamic(0xFFA52E, 0xFFA52E)
     static let background = dynamic(0xF6F8FC, 0x101418)
     static let surface = dynamic(0xFFFFFF, 0x1A1F26)
     static let surfaceLow = dynamic(0xF0F3F8, 0x151A20)
@@ -104,12 +106,12 @@ struct OutlineButtonStyle: ButtonStyle {
 
 /// Circular soft icon badge shared across cards.
 struct IconBadge: View {
-    let systemName: String
+    let icon: CardIcon
     var tint: Color = Tokens.onPrimaryContainer
     var background: Color = Tokens.primaryContainer
 
     var body: some View {
-        Image(systemName: systemName)
+        CardIconView(icon: icon)
             .font(.title3.weight(.semibold))
             .foregroundStyle(tint)
             .frame(width: 42, height: 42)
@@ -121,14 +123,14 @@ struct IconBadge: View {
 /// A titled card with subtle surface border.
 struct SectionCard<Content: View>: View {
     let title: LocalizedStringKey
-    var icon: String?
+    var icon: CardIcon?
     @ViewBuilder var content: Content
 
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             HStack(spacing: Tokens.space3) {
                 if let icon {
-                    IconBadge(systemName: icon)
+                    IconBadge(icon: icon)
                 }
                 Text(title)
                     .font(.title3.weight(.semibold))
@@ -200,7 +202,7 @@ struct NavigationCard: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Tokens.space4) {
-                IconBadge(systemName: icon)
+                IconBadge(icon: .symbol(icon))
                 VStack(alignment: .leading, spacing: Tokens.space1) {
                     title
                         .font(.headline)

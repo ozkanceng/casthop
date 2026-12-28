@@ -54,6 +54,7 @@ struct HomeView: View {
         .navigationTitle(Text(verbatim: "CastHop"))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) { AppTitle() }
             if idle {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button { model.path.append(.guide) } label: {
@@ -160,6 +161,7 @@ private struct ConnectView: View {
         let boards = model.sortedReceivers
         if boards.isEmpty {
             SectionCard(title: "Connect in 3 steps", icon: "list.number") { StepList(steps: GuideSteps.qr) }
+            WhiteboardLink()
             NavigationCard(title: Text("How do I connect?"), subtitle: Text("Step-by-step guide and common problems"),
                            icon: "questionmark.circle") { model.path.append(.guide) }
         } else {
@@ -171,6 +173,7 @@ private struct ConnectView: View {
             }
             SectionTitle("Connect to a new board")
             NewBoardButtons(withQr: true)
+            WhiteboardLink()
         }
         Text("Version \(model.version)")
             .font(.caption)
@@ -196,6 +199,16 @@ private struct ConnectView: View {
     }
 }
 
+/// Also without a connection, to prepare a lesson.
+private struct WhiteboardLink: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        NavigationCard(title: Text("Whiteboard"), subtitle: Text("Write and open PDFs"),
+                       icon: "scribble.variable") { model.path.append(.whiteboard) }
+    }
+}
+
 private struct SectionTitle: View {
     let title: LocalizedStringKey
 
@@ -218,11 +231,9 @@ private struct Welcome: View {
 
     var body: some View {
         if showsPicture {
-            Image(systemName: "rectangle.on.rectangle.angled")
-                .font(.system(size: 56, weight: .semibold))
-                .foregroundStyle(Tokens.primary)
-                .padding(.top, Tokens.space2)
-                .accessibilityHidden(true)
+            MirrorPicture()
+                .frame(maxWidth: 260)
+                .padding(.vertical, Tokens.space2)
             Text("Mirror your tablet screen to the classroom whiteboard, wirelessly.")
                 .font(.title3.weight(.semibold))
                 .multilineTextAlignment(.center)
@@ -250,7 +261,7 @@ private struct NewBoardButtons: View {
             if withQr {
                 way("QR", icon: "qrcode.viewfinder", spoken: "New board with QR") { model.openScanner() }
             }
-            way("Code", icon: "number", spoken: "Connect with code (no QR)") {
+            way("Code", icon: .boardCode, spoken: "Connect with code (no QR)") {
                 model.dismiss()
                 model.path.append(.discover)
             }
@@ -261,11 +272,11 @@ private struct NewBoardButtons: View {
         }
     }
 
-    private func way(_ title: LocalizedStringKey, icon: String, spoken: LocalizedStringKey,
+    private func way(_ title: LocalizedStringKey, icon: CardIcon, spoken: LocalizedStringKey,
                      action: @escaping () -> Void) -> some View {
         Button(action: action) {
             VStack(spacing: Tokens.space2) {
-                Image(systemName: icon).font(.title2)
+                CardIconView(icon: icon).font(.title2)
                 Text(title).lineLimit(1).minimumScaleFactor(0.6)
             }
             .padding(.vertical, Tokens.space3)
@@ -540,6 +551,15 @@ private struct SessionView: View {
                 }
                 .buttonStyle(TonalButtonStyle())
             }
+            // The camera is mirrored instead of the screen then: nobody would see the whiteboard.
+            if model.camera == nil {
+                Button {
+                    model.path.append(.whiteboard)
+                } label: {
+                    Label("Whiteboard", systemImage: "scribble.variable")
+                }
+                .buttonStyle(OutlineButtonStyle())
+            }
             stopButton
             Button {
                 model.path.append(.settings)
@@ -573,7 +593,7 @@ private struct ReadyCard: View {
     var body: some View {
         VStack(spacing: Tokens.space4) {
             VStack(spacing: Tokens.space3) {
-                IconBadge(systemName: boardKindIcon(receiver.kind))
+                IconBadge(icon: .symbol(boardKindIcon(receiver.kind)))
                 Text(verbatim: receiver.displayName)
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(Tokens.onSurface)
@@ -635,7 +655,7 @@ private struct MirroringCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Tokens.space3) {
             HStack(spacing: Tokens.space3) {
-                IconBadge(systemName: "tv")
+                IconBadge(icon: "tv")
                 Text("Mirroring to \(status.receiverName)")
                     .font(.title3.weight(.semibold))
                     .foregroundStyle(Tokens.onSurface)

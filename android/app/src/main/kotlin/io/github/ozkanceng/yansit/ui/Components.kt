@@ -40,9 +40,13 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -52,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import io.github.ozkanceng.yansit.R
+import io.github.ozkanceng.yansit.ui.theme.BrandAmber
 
 /** İki sütunlu yerleşime geçilen genişlik (Material "expanded" sınırı). */
 val WideLayoutWidth = 840.dp
@@ -220,66 +225,59 @@ fun NavigationCard(
     }
 }
 
-/** Tabletten tahtaya kablosuz yansıtmayı gösteren süsleyici çizim. */
+/** Decorative: the drawing on a tablet appears, larger, on the board. `MirrorPicture` in the iOS app is the same. */
 @Composable
 fun MirrorIllustration(modifier: Modifier = Modifier) {
     val line = MaterialTheme.colorScheme.primary
-    val screen = MaterialTheme.colorScheme.primaryContainer
-    val accent = MaterialTheme.colorScheme.secondary
-    Canvas(modifier.aspectRatio(2.4f).clearAndSetSemantics { }) {
-        val u = size.height / 10f
-        val stroke = Stroke(width = u * 0.35f, cap = StrokeCap.Round)
-        // Tablet: solda, dikey.
-        val tabletTop = Offset(size.width * 0.5f - u * 10.5f, u * 2.5f)
-        val tablet = Size(u * 3.8f, u * 5.4f)
-        device(tabletTop, tablet, u * 0.5f, screen, line, stroke)
-        drawContentLines(tabletTop, tablet, u, accent)
-        // Kablosuz yayları: tabletten tahtaya doğru büyür.
-        val center = Offset(size.width * 0.5f - u * 4.4f, u * 5.2f)
-        for (i in 1..3) {
-            val r = u * 0.9f * i
-            drawArc(
-                color = line,
-                startAngle = -45f,
-                sweepAngle = 90f,
-                useCenter = false,
-                topLeft = Offset(center.x - r, center.y - r),
-                size = Size(r * 2, r * 2),
-                style = stroke,
-            )
+    val tabletFill = MaterialTheme.colorScheme.primaryContainer
+    val boardFill = MaterialTheme.colorScheme.surfaceContainerLowest
+    Canvas(modifier.aspectRatio(PICTURE_WIDTH / PICTURE_HEIGHT).clearAndSetSemantics { }) {
+        scale(size.width / PICTURE_WIDTH, pivot = Offset.Zero) {
+            // Board on its stand.
+            device(Offset(180f, 6f), Size(190f, 130f), 14f, boardFill, line, 8f)
+            drawing(Offset(225f, 36f), 1.15f, line)
+            drawLine(line, Offset(275f, 140f), Offset(275f, 168f), 8f, StrokeCap.Round)
+            drawLine(line, Offset(235f, 170f), Offset(315f, 170f), 8f, StrokeCap.Round)
+            // Tablet.
+            device(Offset(5f, 68f), Size(104f, 76f), 12f, tabletFill, line, 7f)
+            drawing(Offset(30f, 86f), 0.62f, line)
+            // Radio waves on their way to the board.
+            for (radius in listOf(22f, 44f)) {
+                drawArc(
+                    color = BrandAmber,
+                    startAngle = -44f,
+                    sweepAngle = 88f,
+                    useCenter = false,
+                    topLeft = Offset(109f - radius, 106f - radius),
+                    size = Size(radius * 2, radius * 2),
+                    style = Stroke(7f, cap = StrokeCap.Round),
+                )
+            }
         }
-        // Tahta: sağda, yatay; tabletteki içeriğin büyütülmüşü.
-        val boardTop = Offset(size.width * 0.5f + u * 0.2f, u * 0.8f)
-        val board = Size(u * 10.2f, u * 7.2f)
-        device(boardTop, board, u * 0.5f, screen, line, stroke)
-        drawContentLines(boardTop, board, u * 1.8f, accent)
-        drawLine(
-            color = line,
-            start = Offset(boardTop.x + board.width * 0.5f, boardTop.y + board.height),
-            end = Offset(boardTop.x + board.width * 0.5f, u * 9.5f),
-            strokeWidth = u * 0.35f,
-            cap = StrokeCap.Round,
-        )
     }
 }
 
-private fun DrawScope.device(
-    topLeft: Offset,
-    deviceSize: Size,
-    radius: Float,
-    fill: Color,
-    line: Color,
-    stroke: Stroke,
-) {
-    drawRoundRect(fill, topLeft, deviceSize, CornerRadius(radius))
-    drawRoundRect(line, topLeft, deviceSize, CornerRadius(radius), style = stroke)
+private const val PICTURE_WIDTH = 380f
+private const val PICTURE_HEIGHT = 176f
+
+private fun DrawScope.device(topLeft: Offset, size: Size, radius: Float, fill: Color, line: Color, width: Float) {
+    drawRoundRect(fill, topLeft, size, CornerRadius(radius))
+    drawRoundRect(line, topLeft, size, CornerRadius(radius), style = Stroke(width))
 }
 
-private fun DrawScope.drawContentLines(topLeft: Offset, deviceSize: Size, unit: Float, color: Color) {
-    val x = topLeft.x + deviceSize.width * 0.2f
-    val w = deviceSize.width * 0.6f
-    for ((i, fraction) in listOf(1f, 0.7f, 0.85f).withIndex()) {
-        val y = topLeft.y + deviceSize.height * (0.3f + i * 0.2f)
-        drawLine(color, Offset(x, y), Offset(x + w * fraction, y), strokeWidth = unit * 0.3f, cap = StrokeCap.Round)
+/** What the teacher drew: a rising line, underlined. */
+private fun DrawScope.drawing(topLeft: Offset, scale: Float, line: Color) {
+    val rise = Path().apply {
+        moveTo(0f, 44f)
+        lineTo(26f, 20f)
+        lineTo(48f, 32f)
+        lineTo(84f, 0f)
+    }
+    withTransform({
+        translate(topLeft.x, topLeft.y)
+        scale(scale, scale, Offset.Zero)
+    }) {
+        drawPath(rise, line, style = Stroke(7f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawLine(BrandAmber, Offset(0f, 62f), Offset(50f, 62f), 7f, StrokeCap.Round)
     }
 }

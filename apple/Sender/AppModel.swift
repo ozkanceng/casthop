@@ -13,6 +13,7 @@ enum Route: Hashable {
     case discover
     case pin(String)
     case manualIp
+    case whiteboard
 }
 
 /// What the home screen shows.

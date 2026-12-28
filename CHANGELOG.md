@@ -5,10 +5,16 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [Yayımlanmamış / Unreleased]
 
 ### Eklendi / Added
+- **Tablette beyaz tahta (Android, iPhone ve iPad):** Ana ekrandaki **Beyaz tahta** ile boş sayfaya, PDF'e veya resme yazılır. Tahtaya her zamanki ekran yansıtmayla gider; bağlantı yokken de kullanılır.
+  - Kalem, fosforlu ve silgi; 4 renk, 3 kalınlık, geri al ve yinele. İki parmakla yakınlaştırılır ve kaydırılır; yakınlaşan PDF yeniden net çizilir.
+  - Birden çok 16:9 sayfa; PDF ve resimler sistem seçicisinden eklenir, ek depolama izni istenmez. Belge **PDF olarak paylaşılır**.
+  - Dokunmatik kalem kullanılınca parmak ve avuç içi çizmez, yalnız sayfayı kaydırır. ⋮ menüsündeki **Yalnız kalemle yaz** ile değişir.
+  - Her çizgi hemen kaydedilir. Belgeler yalnız cihazda durur, yedeğe de girmez.
 - **Yeni ana ekran (Android, iPhone ve iPad):**
   - Dersteki tahta büyük kartta, tek **Yansıt** düğmesiyle durur. Bu ağda görülen kayıtlı tahta öne geçer; yoksa favori veya son kullanılan gösterilir.
   - **Ne yansıtılsın?** Ekran veya Kamera seçilir. iPhone ve iPad'de Kamera seçiliyken **Yansıt** kamerayı ek adım olmadan açar.
   - Diğer tahtalar altta tek satırdır; favori, adlandırma ve unutma ⋮ menüsündedir. Yeni tahta için **QR · Kod · IP** düğmeleri yan yanadır.
+  - Üst başlıkta CastHop yazısının yanında logo durur. Kod kartının simgesi, kodun yazdığı tahtayı gösterir. İlk açılıştaki çizimde tablette çizilen, tahtada büyük görünür.
 - **Tahta kalemi (Pardus ve Windows alıcı):** Yansıtırken ekrana dokunup **Kalem**'i seçince paylaşılan görüntünün üzerine parmakla veya kalemle yazılır.
   - Kalem, fosforlu ve silgi; 4 renk, 3 kalınlık; **Geri al** ve **Temizle**. Birkaç öğrenci aynı anda yazabilir.
   - **Dondur** görüntüyü sabitler; bağlantı ve ses sürer, **Canlıya dön** beklemeden canlı görüntüyü açar. **Beyaz sayfa** ayrı bir boş sayfadır, görüntünün üzerindeki yazıyı silmez.

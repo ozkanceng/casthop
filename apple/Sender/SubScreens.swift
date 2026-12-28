@@ -70,7 +70,7 @@ struct GuideView: View {
                 Button("Scan the QR code") { model.openScanner() }
                     .buttonStyle(FilledButtonStyle())
             }
-            SectionCard(title: "Connect with the code (no camera)", icon: "number") {
+            SectionCard(title: "Connect with the code (no camera)", icon: .boardCode) {
                 StepList(steps: GuideSteps.code)
                 Button("Connect with code (no QR)") { model.path.append(.discover) }
                     .buttonStyle(OutlineButtonStyle())
@@ -127,7 +127,7 @@ struct PermissionsView: View {
 
     private func item(_ title: LocalizedStringKey, _ reason: LocalizedStringKey, icon: String) -> some View {
         HStack(alignment: .top, spacing: Tokens.space4) {
-            IconBadge(systemName: icon)
+            IconBadge(icon: .symbol(icon))
             VStack(alignment: .leading, spacing: Tokens.space1) {
                 Text(title)
                     .font(.headline)
@@ -336,7 +336,11 @@ struct ScannerView: View {
                         Button {
                             model.path[model.path.count - 1] = .discover
                         } label: {
-                            Label("With code", systemImage: "number")
+                            Label {
+                                Text("With code")
+                            } icon: {
+                                BoardCodeIcon().frame(width: 24, height: 24)
+                            }
                                 .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(.white)
                                 .frame(maxWidth: .infinity, minHeight: Tokens.targetSmall)
@@ -527,7 +531,7 @@ struct PinView: View {
             if let found {
                 // Selected board identity summary card
                 HStack(spacing: Tokens.space4) {
-                    IconBadge(systemName: boardKindIcon(found.kind ?? remembered?.kind))
+                    IconBadge(icon: .symbol(boardKindIcon(found.kind ?? remembered?.kind)))
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: displayTitle)
                             .font(.headline)

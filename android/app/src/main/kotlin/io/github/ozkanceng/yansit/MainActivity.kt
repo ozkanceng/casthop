@@ -57,6 +57,7 @@ import io.github.ozkanceng.yansit.ui.PinScreen
 import io.github.ozkanceng.yansit.ui.ScannerScreen
 import io.github.ozkanceng.yansit.ui.SettingsOptions
 import io.github.ozkanceng.yansit.ui.SettingsScreen
+import io.github.ozkanceng.yansit.ui.WhiteboardScreen
 import io.github.ozkanceng.yansit.ui.theme.YansitTheme
 
 class MainActivity : ComponentActivity() {
@@ -69,7 +70,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private enum class Screen { HOME, GUIDE, PERMISSIONS, SCANNER, SETTINGS, DISCOVER, PIN, MANUAL_IP, LATENCY }
+private enum class Screen { HOME, GUIDE, PERMISSIONS, SCANNER, SETTINGS, DISCOVER, PIN, MANUAL_IP, LATENCY, WHITEBOARD }
 
 @Composable
 private fun YansitApp() {
@@ -332,6 +333,7 @@ private fun YansitApp() {
                 onDismiss = MirrorController::dismiss,
                 onSettings = { screen = Screen.SETTINGS },
                 onGuide = { screen = Screen.GUIDE },
+                onWhiteboard = { screen = Screen.WHITEBOARD },
             ),
         )
         Screen.GUIDE -> GuideScreen(onScan = ::startScan, onCode = ::startCode, onBack = { screen = Screen.HOME })
@@ -420,6 +422,7 @@ private fun YansitApp() {
             },
             onBack = ::leaveConnectScreen,
         )
+        Screen.WHITEBOARD -> WhiteboardScreen(onBack = { screen = Screen.HOME })
         Screen.LATENCY -> LatencyScreen(onBack = { screen = Screen.SETTINGS })
         Screen.SCANNER -> ScannerScreen(
             onResult = { qr ->
