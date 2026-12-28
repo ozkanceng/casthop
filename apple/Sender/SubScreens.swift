@@ -7,19 +7,19 @@ import UIKit
 /// Step lists shared by the guide and the error cards.
 enum GuideSteps {
     static let qr: [LocalizedStringKey] = [
-        "On the tablet, tap \"Connect to board\" (\"New board with QR\" if you already have remembered boards).",
+        "On the tablet, tap \"Connect to board\" (\"QR\" at the bottom if you already have remembered boards).",
         "Point the camera at the QR code on the board.",
         "Tap \"Start mirroring\", then \"Start Broadcast\" in the system window.",
     ]
     static let code: [LocalizedStringKey] = [
-        "Tap \"Connect with code\".",
+        "Tap \"Code\" on the home screen.",
         "Pick your board from the boards on the same network.",
         "Enter the 6-digit code shown on the board.",
         "Tap \"Start mirroring\", then \"Start Broadcast\" in the system window.",
     ]
     static let remembered: [LocalizedStringKey] = [
-        "A board you have connected to appears under \"Remembered boards\" on the home screen.",
-        "Tap its name, then \"Start mirroring\". CastHop must be open on the board.",
+        "A board you have connected to appears in the large card on the home screen.",
+        "Tap \"Mirror\", then \"Start mirroring\". CastHop must be open on the board.",
     ]
     static let hotspot: [LocalizedStringKey] = [
         "On the tablet, open Settings → Personal Hotspot and turn on Allow Others to Join.",

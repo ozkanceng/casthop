@@ -217,7 +217,7 @@ Simülatörde kamera yoktur; bu liste gerçek cihaz ister.
 
 | # | Adım | Beklenen | Sonuç |
 |---|---|---|---|
-| 1 | Bir alıcı seçip "Kamerayı yansıt"a dokunun | Sistem yayın penceresi çıkmaz; önizleme ve alıcıda görüntü gelir | ☐ |
+| 1 | Ana ekranda **Kamera**'yı seçip **Yansıt**'a dokunun; ayrıca **Ekran** seçiliyken bağlanıp "Kamerayı yansıt"a dokunun | Sistem yayın penceresi çıkmaz; önizleme ve alıcıda görüntü gelir | ☐ |
 | 2 | Cihazı dikey ve yatay çevirin | İki uçta da görüntü dik kalır, oran bozulmaz | ☐ |
 | 3 | "Kamerayı değiştir" | Ön kamera gelir, görüntü dik ve yayın kopmaz | ☐ |
 | 4 | Duraklat, sonra Devam | Alıcıda son görüntü kalır, devamda canlı görüntü döner | ☐ |
@@ -238,7 +238,7 @@ Simülatörde kamera yoktur; bu liste gerçek cihaz ister.
 
 | # | Adım | Beklenen | ✓ |
 |---|---|---|---|
-| 1 | Ana ekranda "Kamerayı yansıt"ı açıp bağlanın | Ekran paylaşım onayı çıkmaz; tablette ve alıcıda kamera görüntüsü, yatay ve baş aşağı değil | ☐ |
+| 1 | Ana ekranda **Ne yansıtılsın?** altında **Kamera**'yı seçip bağlanın | Ekran paylaşım onayı çıkmaz; tablette ve alıcıda kamera görüntüsü, yatay ve baş aşağı değil | ☐ |
 | 2 | Tablette önizlemeye bakın | Görüntü dik ve doğru oranda; telefon ve doğal yönü yatay tabletlerde ayrı ayrı denetleyin | ☐ |
 | 3 | "Kamerayı değiştir" | Ön kamera gelir, yayın kopmaz | ☐ |
 | 4 | Duraklat, devam et | Alıcıda son görüntü kalır, ≤ 1 sn içinde görüntü döner | ☐ |
@@ -601,3 +601,18 @@ Hazırlık: tablet tahtaya yansıtıyor, tahta 1080p; varsa 4K tahtada yineleyin
 | 10 | Küçültülmüşken yansıtmayı bitirip başka tabletle bağlanın | CastHop kendiliğinden öne gelir | ☐ |
 | 11 | Yazı varken tabletin Wi-Fi'ını 5 sn kapatıp açın; sonra yansıtmayı bitirip yeniden başlatın | Kısa kopmada yazı kalır; yeni oturum boş başlar | ☐ |
 | 12 | Yazarken tableti döndürün | Yazı bozulmaz, tahtadaki yerinde kalır | ☐ |
+
+## Yeni ana ekran (gerçek Android tablet, telefon, iPhone ve iPad)
+
+Hazırlık: en az iki kayıtlı tahta; biri aynı ağda ve açık, diğeri kapalı.
+
+| # | Adım | Beklenen | Sonuç |
+|---|---|---|---|
+| 1 | Uygulamayı açın | Açık olan tahta birkaç saniyede büyük karta geçer ve "Bu ağda" yazar; kapalı olan altta tek satırdır | ☐ |
+| 2 | Büyük kartta **Yansıt**'a dokunun | Android: ekran paylaşımı sorusu; iOS: "Yansıtmayı Başlat" ekranı; doğru tahtaya bağlanır | ☐ |
+| 3 | **Kamera**'yı seçip **Yansıt**'a dokunun, sonra uygulamayı kapatıp açın | Kamera görüntüsü gider; seçim hatırlanır | ☐ |
+| 4 | QR ile yeni tahtaya **Kamera** seçiliyken bağlanın | Tarama kamerası kapanır, yansıtma kamerası sorunsuz açılır | ☐ |
+| 5 | Diğer tahtanın satırına, sonra ⋮ menüsündeki üç seçeneğe dokunun | Satır bağlanır; menü favori, ad ve unutmayı uygular, sıra güncellenir | ☐ |
+| 6 | Son tahtayı da unutun | Çizim, **Ekrana Bağlan** ve 3 adım görünür | ☐ |
+| 7 | Tableti yatay ve dikey tutun, koyu temayı ve en büyük yazıyı açın | Tahta adı ve `#XXXX` kesilmez, düğmeler üst üste binmez | ☐ |
+| 8 | TalkBack / VoiceOver ile ekranı gezin | Tahta adları, "seçenekleri" menüsü, seçili Ekran/Kamera ve QR, Kod, IP düğmeleri anlaşılır okunur | ☐ |

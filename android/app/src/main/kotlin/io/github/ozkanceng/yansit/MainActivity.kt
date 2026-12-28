@@ -148,14 +148,7 @@ private fun YansitApp() {
         }
     }
 
-    val orderedBoards = remember(boards, onlineFingerprints) {
-        if (onlineFingerprints.isEmpty()) {
-            boards
-        } else {
-            val (online, offline) = boards.partition { it.fingerprint in onlineFingerprints }
-            online + offline
-        }
-    }
+    val orderedBoards = remember(boards, onlineFingerprints) { BoardIdentity.onlineFirst(boards, onlineFingerprints) }
 
     fun refreshDiscovery() {
         discovered = emptyList()

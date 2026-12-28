@@ -69,19 +69,19 @@
         }
       }
     },
-    "A board you have connected to appears under \"Remembered boards\" on the home screen.": {
+    "A board you have connected to appears in the large card on the home screen.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A screen you have connected to appears under \"Remembered screens\" on the home screen."
+            "value": "A screen you have connected to appears in the large card on the home screen."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Bağlandığınız ekran ana sayfada \"Hatırlanan ekranlar\" altında listelenir."
+            "value": "Bağlandığınız ekran ana ekranda büyük kartta görünür."
           }
         }
       }
@@ -103,19 +103,19 @@
         }
       }
     },
-    "Add %@ to favorites": {
+    "Add to favorites": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Add %@ to favorites"
+            "value": "Add to favorites"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ekranını favorilere ekle"
+            "value": "Favorilere ekle"
           }
         }
       }
@@ -783,6 +783,23 @@
         }
       }
     },
+    "Connect to a new board": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect to a new screen"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yeni ekrana bağlan"
+          }
+        }
+      }
+    },
     "Connect to board": {
       "extractionState": "manual",
       "localizations": {
@@ -813,23 +830,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kodla bağlan (QR olmadan)"
-          }
-        }
-      }
-    },
-    "Connect with one tap to boards you have scanned once.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Connect with one tap to screens you have scanned once."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bir kez QR ile bağlandığınız ekrana buradan tek dokunuşla bağlanırsınız."
           }
         }
       }
@@ -1174,6 +1174,23 @@
         }
       }
     },
+    "Favorite": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favorite"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Favori"
+          }
+        }
+      }
+    },
     "Forget": {
       "extractionState": "manual",
       "localizations": {
@@ -1187,23 +1204,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unut"
-          }
-        }
-      }
-    },
-    "Forget %@": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Forget %@"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ cihazını unut"
           }
         }
       }
@@ -1272,6 +1272,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nasıl bağlanırım?"
+          }
+        }
+      }
+    },
+    "IP": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "IP"
           }
         }
       }
@@ -1544,6 +1561,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "En büyük çözünürlük"
+          }
+        }
+      }
+    },
+    "Mirror": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mirror"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yansıt"
           }
         }
       }
@@ -1922,19 +1956,19 @@
         }
       }
     },
-    "On the tablet, tap \"Connect to board\" (\"New board with QR\" if you already have remembered boards).": {
+    "On the tablet, tap \"Connect to board\" (\"QR\" at the bottom if you already have remembered boards).": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "On the tablet, tap \"Connect to a screen\" (\"New screen with QR\" if you already have remembered screens)."
+            "value": "On the tablet, tap \"Connect to a screen\" (\"QR\" at the bottom if you already have remembered screens)."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tablette \"Ekrana Bağlan\"a dokunun (kayıtlı ekran varsa \"QR ile yeni ekran\"a)."
+            "value": "Tablette \"Ekrana Bağlan\"a dokunun (kayıtlı ekran varsa alttaki \"QR\"a)."
           }
         }
       }
@@ -2054,6 +2088,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "O cihazda CastHop uygulamasını açın ve yeni QR kodunu okutun."
+          }
+        }
+      }
+    },
+    "Options for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Options for %@"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ seçenekleri"
+          }
+        }
+      }
+    },
+    "Other boards": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Other screens"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diğer ekranlar"
           }
         }
       }
@@ -2262,6 +2330,23 @@
         }
       }
     },
+    "QR": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "QR"
+          }
+        }
+      }
+    },
     "Quietly notifies you on the home screen when a newer release is available; sends no personal data.": {
       "extractionState": "manual",
       "localizations": {
@@ -2330,23 +2415,6 @@
         }
       }
     },
-    "Remembered boards": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Remembered screens"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hatırlanan ekranlar"
-          }
-        }
-      }
-    },
     "Remind me later": {
       "extractionState": "manual",
       "localizations": {
@@ -2364,19 +2432,19 @@
         }
       }
     },
-    "Remove %@ from favorites": {
+    "Remove from favorites": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Remove %@ from favorites"
+            "value": "Remove from favorites"
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ ekranını favorilerden çıkar"
+            "value": "Favorilerden çıkar"
           }
         }
       }
@@ -2479,6 +2547,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ekranda beliren yeni QR kodunu okutun."
+          }
+        }
+      }
+    },
+    "Screen": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Screen"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ekran"
           }
         }
       }
@@ -2840,19 +2925,36 @@
         }
       }
     },
-    "Tap \"Connect with code\".": {
+    "Tap \"Code\" on the home screen.": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tap \"Connect with code\"."
+            "value": "Tap \"Code\" on the home screen."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "\"Kodla bağlan\"a dokunun."
+            "value": "Ana ekranda \"Kod\"a dokunun."
+          }
+        }
+      }
+    },
+    "Tap \"Mirror\", then \"Start mirroring\". CastHop must be open on the board.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tap \"Mirror\", then \"Start mirroring\". CastHop must be open on that device."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "\"Yansıt\"a, sonra \"Yansıtmayı Başlat\"a dokunmanız yeter; o cihazda CastHop açık olmalıdır."
           }
         }
       }
@@ -2870,23 +2972,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "\"Yansıtmayı Başlat\"a, sonra sistem penceresinde \"Yayını Başlat\"a dokunun."
-          }
-        }
-      }
-    },
-    "Tap its name, then \"Start mirroring\". CastHop must be open on the board.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tap its name, then \"Start mirroring\". CastHop must be open on that device."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ekranın adına, sonra \"Yansıtmayı Başlat\"a dokunmanız yeter; o cihazda CastHop açık olmalıdır."
           }
         }
       }
@@ -3618,6 +3703,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ağ zayıf: kalite otomatik düşürüldü"
+          }
+        }
+      }
+    },
+    "What to mirror?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "What to mirror?"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ne yansıtılsın?"
           }
         }
       }

@@ -91,6 +91,8 @@ Kabul: 1080p60 akışta çizim sırasında atılan kare artmaz.
 
 ### Paket 4 — Ana ekran (`HomeScreen.kt`, `HomeView.swift`)
 
+**Durum (2026-12-28):** Kodlandı. Büyük karta yeni geçen tahta ilk 0,6 sn dokunuş almaz: liste parmağın altında değişirse yanlış sınıfa bağlanılmaz. iOS'ta **Kamera** seçiliyken yansıtma doğrudan başlar; **Ekran** için sistemin kendi düğmesi gerektiğinden "Yansıtmayı Başlat" adımı kalır. Kalan: gerçek cihaz ve TalkBack/VoiceOver denetimi (`docs/TESTING.md`, "Yeni ana ekran") ve mağaza görüntüleri. Görüntüler Paket 5'ten sonra, yayında yenilenir: **Beyaz tahta** girişi aynı ekranı değiştirecek.
+
 1. Son kullanılan veya favori tahta büyük kart ve tek **Yansıt** düğmesi. Bu ağda çevrimiçi tahta varsa o öne geçer.
 2. **Ne yansıtılsın?** seçimi: Ekran / Kamera. iOS'ta kamera yolu mevcut davranışa bağlanır.
 3. Diğer tahtalar tek satır; yıldız, ad değiştir ve unut ⋮ menüsünde.

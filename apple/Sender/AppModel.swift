@@ -51,6 +51,12 @@ final class AppModel: ObservableObject {
         didSet { store?.settings = settings }
     }
 
+    /// The next connection sends the camera instead of the screen. Only the app reads it, the extension has no camera.
+    @Published var cameraMode: Bool {
+        didSet { UserDefaults.standard.set(cameraMode, forKey: Self.cameraModeKey) }
+    }
+    private static let cameraModeKey = "casthop_camera_mode"
+
     private let store: SharedStore?
     private var browser: ReceiverBrowser?
     private var pairing: Task<Void, Never>?
@@ -88,6 +94,7 @@ final class AppModel: ObservableObject {
         let store = SharedStore.shared()
         self.store = store
         settings = store?.settings ?? SenderSettings()
+        cameraMode = UserDefaults.standard.bool(forKey: Self.cameraModeKey)
         autoCheckUpdates = UserDefaults.standard.object(forKey: UpdateKey.auto) as? Bool ?? true
         reload()
         statusObservation = DarwinNotifier.observe(.status) { [weak self] in
@@ -262,13 +269,8 @@ final class AppModel: ObservableObject {
         if hostsUpdated { reload() }
     }
 
-    /// Online boards on the current Wi-Fi float to the top, preserving favorite and recent order inside each group.
-    var sortedReceivers: [RememberedReceiver] {
-        guard !onlineFingerprints.isEmpty else { return receivers }
-        let online = receivers.filter { onlineFingerprints.contains($0.fingerprint) }
-        let offline = receivers.filter { !onlineFingerprints.contains($0.fingerprint) }
-        return online + offline
-    }
+    /// The first one is the big card of the home screen.
+    var sortedReceivers: [RememberedReceiver] { BoardIdentity.onlineFirst(receivers, online: onlineFingerprints) }
 
     // MARK: Connecting
 
@@ -314,7 +316,7 @@ final class AppModel: ObservableObject {
         store.touch(fingerprint: receiver.fingerprint, nowMs: Self.nowMs)
         reload()
         let fresh = receivers.first { $0.fingerprint == receiver.fingerprint } ?? receiver
-        phase = .ready(fresh)
+        connected(fresh)
         // Non-blocking Bonjour IP pre-warm while the teacher reads the ReadyCard so Broadcast Extension gets a fresh IP.
         prewarmTask?.cancel()
         prewarmTask = Task { [weak self] in
@@ -329,6 +331,12 @@ final class AppModel: ObservableObject {
                 }
             }
         }
+    }
+
+    /// The screen needs one more tap, on the system's own button. The camera does not.
+    private func connected(_ receiver: RememberedReceiver) {
+        phase = .ready(receiver)
+        if cameraMode { Task { await startCamera() } }
     }
 
     private static var nowMs: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
@@ -351,7 +359,7 @@ final class AppModel: ObservableObject {
                 store.selectedFingerprint = receiver.fingerprint
                 self.reload()
                 self.path = []
-                self.phase = .ready(receiver)
+                self.connected(receiver)
             case .failure(let failure):
                 self.reload()
                 self.phase = .ended(failure: failure)
@@ -417,6 +425,8 @@ final class AppModel: ObservableObject {
             phase = .ended(failure: .cameraDenied)
             return
         }
+        // Another tap may have started it while the question was open.
+        guard camera == nil, case .ready = phase else { return }
         let capture = CameraCapture()
         let engine = BroadcastEngine(store: store, device: .init(name: UIDevice.current.name, appVersion: version), sendsAudio: false,
                                      content: .camera)

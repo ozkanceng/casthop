@@ -1,5 +1,6 @@
 package io.github.ozkanceng.yansit.ui
 
+import android.os.SystemClock
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -13,28 +14,31 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Lan
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhotoCamera
 import androidx.compose.material.icons.rounded.Pin
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.QrCodeScanner
@@ -49,22 +53,26 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -73,16 +81,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
@@ -101,6 +110,11 @@ import io.github.ozkanceng.yansit.stream.MirrorError
 import io.github.ozkanceng.yansit.stream.MirrorState
 import io.github.ozkanceng.yansit.stream.NetworkDiagnostics
 import io.github.ozkanceng.yansit.ui.theme.YansitTheme
+
+/** Taps this soon after another board took the big card were meant for the one before. */
+private const val SWAP_GUARD_MS = 600L
+
+private const val LARGE_FONT_SCALE = 1.5f
 
 /** Ana ekran eylemleri. */
 class HomeActions(
@@ -121,8 +135,8 @@ class HomeActions(
 )
 
 /**
- * Ana ekran. Boştayken bağlanma seçenekleri ve kısa rehber; bağlantı sürerken tek bir durum sütunu gösterilir.
- * Geniş ekranda (yatay tablet) bağlanma görünümü iki sütuna ayrılır.
+ * Ana ekran. Boştayken son tahta büyük kartta ve tek dokunuşla yansıtma; kayıtlı tahta yoksa ilk bağlantı adımları.
+ * Bağlantı sürerken tek bir durum sütunu gösterilir. Geniş ekranda (yatay tablet) boş görünüm iki sütuna ayrılır.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -215,7 +229,7 @@ fun HomeScreen(
     }
 }
 
-/** Bağlantı yokken gösterilen görünüm: hata kartı, bağlanma seçenekleri, kısa adımlar ve rehber bağlantısı. */
+/** Bağlantı yokken gösterilen görünüm: hata kartı, son tahta, diğer tahtalar ve yeni tahta yolları. */
 @Composable
 private fun ConnectView(
     state: MirrorState,
@@ -231,16 +245,14 @@ private fun ConnectView(
     onUpdateDismiss: () -> Unit = {},
 ) {
     val ended = state as? MirrorState.Ended
-    val updateBanner: @Composable () -> Unit = {
+    val notices: @Composable () -> Unit = {
         UpdateBanner(
             info = updateInfo,
             onOpenDetails = onOpenUpdateDetails,
             onUpdateNow = onUpdateNow,
             onDismiss = onUpdateDismiss,
         )
-    }
-    val hero: @Composable () -> Unit = { Hero() }
-    val choices: @Composable () -> Unit = {
+        // An error comes first, with the way out.
         if (ended != null) {
             ConnectionErrorCard(
                 error = ended.error,
@@ -256,23 +268,6 @@ private fun ConnectView(
                 }
             }
         }
-        ConnectChoices(boards, onlineFingerprints, actions, onRequestRename)
-    }
-    val quickSteps: @Composable () -> Unit = {
-        if (boards.isEmpty() && ended?.error == null) {
-            SectionCard(stringResource(R.string.guide_quick_title), Modifier.fillMaxWidth()) {
-                StepList(GuideSteps.qr)
-            }
-        }
-    }
-    val guideLink: @Composable () -> Unit = {
-        NavigationCard(
-            title = stringResource(R.string.action_guide),
-            subtitle = stringResource(R.string.guide_link_desc),
-            icon = Icons.AutoMirrored.Rounded.HelpOutline,
-            onClick = actions.onGuide,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
     val version: @Composable () -> Unit = {
         Text(
@@ -281,21 +276,60 @@ private fun ConnectView(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    val primary = boards.firstOrNull()
+    val first: @Composable () -> Unit = {
+        notices()
+        if (primary == null) {
+            Welcome(actions, showIllustration = ended?.error == null)
+        } else {
+            PrimaryBoardCard(
+                board = primary,
+                online = primary.fingerprint in onlineFingerprints,
+                actions = actions,
+                onRename = { onRequestRename(primary) },
+            )
+        }
+    }
+    val second: @Composable () -> Unit = {
+        if (primary == null) {
+            SectionCard(stringResource(R.string.guide_quick_title), Modifier.fillMaxWidth()) {
+                StepList(GuideSteps.qr)
+            }
+            NavigationCard(
+                title = stringResource(R.string.action_guide),
+                subtitle = stringResource(R.string.guide_link_desc),
+                icon = Icons.AutoMirrored.Rounded.HelpOutline,
+                onClick = actions.onGuide,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        } else {
+            if (boards.size > 1) {
+                SectionTitle(R.string.home_other_boards)
+                for (b in boards.drop(1)) {
+                    // Rows keep their identity (an open menu) when a board that came online changes the order.
+                    key(b.fingerprint) {
+                        BoardRow(
+                            board = b,
+                            online = b.fingerprint in onlineFingerprints,
+                            actions = actions,
+                            onRename = { onRequestRename(b) },
+                        )
+                    }
+                }
+            }
+            SectionTitle(R.string.home_new_board)
+            NewBoardButtons(actions, withQr = true)
+        }
+        version()
+    }
     if (wide) {
         Row(Modifier.widthIn(max = 1120.dp).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(32.dp)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                updateBanner()
-                hero()
-                guideLink()
-            }
-            Column(
-                Modifier.weight(1f),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(16.dp),
-            ) {
-                choices()
-                quickSteps()
-                version()
+            for (column in listOf(first, second)) {
+                Column(
+                    Modifier.weight(1f),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) { column() }
             }
         }
     } else {
@@ -304,269 +338,280 @@ private fun ConnectView(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            updateBanner()
-            // Hata varken önce çözüm görünsün.
-            if (ended?.error == null) hero()
-            choices()
-            quickSteps()
-            guideLink()
-            version()
+            first()
+            second()
         }
     }
 }
 
 @Composable
-private fun Hero() {
-    val shape = RoundedCornerShape(24.dp)
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(
-                    Brush.linearGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
-                            MaterialTheme.colorScheme.surfaceContainerLowest,
-                        ),
-                    ),
-                )
-                .padding(horizontal = 20.dp, vertical = 22.dp),
-        ) {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                MirrorIllustration(Modifier.fillMaxWidth().padding(horizontal = 4.dp))
-                Text(
-                    stringResource(R.string.home_tagline),
-                    style = MaterialTheme.typography.headlineSmall,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        }
-    }
+private fun SectionTitle(@StringRes title: Int) {
+    Text(
+        stringResource(title),
+        style = MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp).semantics { heading() },
+    )
 }
 
-/** Hatırlanan tahtalar (favori + takma ad + IP/kimlik) + QR / Kod / Manuel IP bağlanma seçenekleri. */
+/** No board yet: what the app does and the one button to begin with. */
 @Composable
-private fun ConnectChoices(
-    boards: List<RememberedBoard>,
-    onlineFingerprints: Set<Bytes>,
-    actions: HomeActions,
-    onRequestRename: (RememberedBoard) -> Unit,
-) {
-    val hasOnlineInfo = onlineFingerprints.isNotEmpty()
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (boards.isEmpty()) {
-            BigButton(R.string.action_connect, Icons.Rounded.QrCodeScanner, actions.onScan, Modifier.fillMaxWidth())
-        } else {
-            Text(stringResource(R.string.boards_title), style = MaterialTheme.typography.titleLarge)
-            for (b in boards) {
-                val online = b.fingerprint in onlineFingerprints
-                BoardRow(
-                    board = b,
-                    online = online,
-                    dimmed = hasOnlineInfo && !online,
-                    onConnect = { actions.onBoard(b) },
-                    onToggleFavorite = { actions.onToggleFavorite(b) },
-                    onRename = { onRequestRename(b) },
-                    onForget = { actions.onForget(b) },
-                )
-            }
-            Text(
-                stringResource(R.string.boards_hint),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            FilledTonalButton(onClick = actions.onScan, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) {
-                ButtonLabel(R.string.action_scan_qr, Icons.Rounded.QrCodeScanner)
-            }
-        }
-        Row(
+private fun Welcome(actions: HomeActions, showIllustration: Boolean) {
+    if (showIllustration) {
+        MirrorIllustration(Modifier.widthIn(max = 260.dp).fillMaxWidth())
+        Text(
+            stringResource(R.string.home_tagline),
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            OutlinedButton(onClick = actions.onCode, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                ButtonLabel(R.string.scanner_or_code, Icons.Rounded.Pin)
-            }
-            OutlinedButton(onClick = actions.onManualIp, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                ButtonLabel(R.string.scanner_or_ip, Icons.Rounded.Lan)
-            }
+        )
+    }
+    BigButton(R.string.action_connect, Icons.Rounded.QrCodeScanner, actions.onScan, Modifier.fillMaxWidth())
+    NewBoardButtons(actions, withQr = false)
+    ContentChoice()
+}
+
+/** The ways to a board that is not remembered, equally wide. */
+@Composable
+private fun NewBoardButtons(actions: HomeActions, withQr: Boolean) {
+    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val each = Modifier.weight(1f).fillMaxHeight()
+        if (withQr) {
+            WayButton(R.string.home_way_qr, R.string.action_scan_qr, Icons.Rounded.QrCodeScanner, actions.onScan, each)
         }
-        CameraModeRow()
+        WayButton(R.string.home_way_code, R.string.action_code, Icons.Rounded.Pin, actions.onCode, each)
+        WayButton(R.string.home_way_ip, R.string.action_manual_ip, Icons.Rounded.Lan, actions.onManualIp, each)
     }
 }
 
-/** One switch: the next connection sends the camera instead of the screen. */
 @Composable
-private fun CameraModeRow() {
+private fun WayButton(
+    @StringRes label: Int,
+    @StringRes description: Int,
+    icon: ImageVector,
+    onClick: () -> Unit,
+    modifier: Modifier,
+) {
+    val spoken = stringResource(description)
+    OutlinedButton(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 80.dp).semantics { contentDescription = spoken },
+        shape = MaterialTheme.shapes.medium,
+        contentPadding = PaddingValues(8.dp),
+    ) {
+        Column(
+            Modifier.clearAndSetSemantics { },
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(icon, contentDescription = null, modifier = Modifier.size(28.dp))
+            Text(stringResource(label), style = MaterialTheme.typography.titleMedium, maxLines = 1)
+        }
+    }
+}
+
+/** What the next connection sends, whichever way it is made. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ContentChoice() {
     val context = LocalContext.current
     val settings = remember(context) { AppSettings(context) }
-    var on by remember { mutableStateOf(settings.cameraMode) }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 72.dp)
-            .toggleable(value = on, role = Role.Switch) {
-                on = it
-                settings.cameraMode = it
-            },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Column(Modifier.weight(1f)) {
-            Text(stringResource(R.string.camera_mode), style = MaterialTheme.typography.titleMedium)
-            Text(
-                stringResource(R.string.camera_mode_desc),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+    var camera by remember { mutableStateOf(settings.cameraMode) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            stringResource(R.string.home_content_title),
+            style = MaterialTheme.typography.titleMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+            for ((index, isCamera) in listOf(false, true).withIndex()) {
+                SegmentedButton(
+                    selected = camera == isCamera,
+                    onClick = {
+                        camera = isCamera
+                        settings.cameraMode = isCamera
+                    },
+                    shape = SegmentedButtonDefaults.itemShape(index, 2),
+                    modifier = Modifier.heightIn(min = 52.dp),
+                    icon = {
+                        Icon(
+                            if (isCamera) Icons.Rounded.PhotoCamera else Icons.AutoMirrored.Rounded.ScreenShare,
+                            contentDescription = null,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    },
+                    label = {
+                        Text(
+                            stringResource(if (isCamera) R.string.home_content_camera else R.string.home_content_screen),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                    },
+                )
+            }
         }
-        Switch(checked = on, onCheckedChange = null)
+        if (camera) {
+            Text(stringResource(R.string.camera_mode_desc), style = MaterialTheme.typography.bodyMedium)
+        }
     }
 }
 
-/** Hatırlanan tahta kartı: tek dokunuşla bağlantı + IP/kimlik ayrımı + favori, takma ad ve unutma. */
+/** The board of this lesson: the one on this network, else the favourite or last used one. */
 @Composable
-private fun BoardRow(
+private fun PrimaryBoardCard(
     board: RememberedBoard,
     online: Boolean,
-    dimmed: Boolean,
-    onConnect: () -> Unit,
-    onToggleFavorite: () -> Unit,
+    actions: HomeActions,
     onRename: () -> Unit,
-    onForget: () -> Unit,
 ) {
-    val subtitle = remember(board) {
-        BoardIdentity.subtitle(board.hosts, board.fingerprint, board.name, board.nickname)
-    }
-    val favDesc = stringResource(
-        if (board.favorite) R.string.board_favorite_remove else R.string.board_favorite_add,
-        board.displayName,
-    )
-    val renameDesc = stringResource(R.string.board_rename_desc, board.displayName)
-    val forgetDesc = stringResource(R.string.board_forget_desc, board.displayName)
-
+    // A board that comes online takes this place, maybe under a finger already on its way: that tap must not mirror
+    // to another classroom.
+    val shownSince = remember(board.fingerprint) { SystemClock.uptimeMillis() }
     Card(
-        modifier = Modifier.fillMaxWidth().alpha(if (dimmed) 0.78f else 1f),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
-        border = if (online) {
-            BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f))
-        } else {
-            CardDefaults.outlinedCardBorder()
-        },
+        modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.large,
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        ),
     ) {
-        Column(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(
+                    boardKindIcon(board.kind),
+                    contentDescription = null,
+                    modifier = Modifier.padding(top = 4.dp).size(36.dp),
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        board.displayName,
+                        style = MaterialTheme.typography.headlineSmall,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    BoardSubtitle(board, MaterialTheme.colorScheme.onPrimaryContainer)
+                    if (online) OnlineBadge()
+                }
+                BoardMenu(board, actions, onRename)
+            }
+            ContentChoice()
+            BigButton(
+                R.string.home_mirror,
+                Icons.Rounded.PlayArrow,
+                { if (SystemClock.uptimeMillis() - shownSince >= SWAP_GUARD_MS) actions.onBoard(board) },
+                Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** Another remembered board: one tap mirrors to it, the rest is in its menu. */
+@Composable
+private fun BoardRow(board: RememberedBoard, online: Boolean, actions: HomeActions, onRename: () -> Unit) {
+    // Large text needs the width for the name.
+    val largeText = LocalDensity.current.fontScale >= LARGE_FONT_SCALE
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest),
+        border = CardDefaults.outlinedCardBorder(),
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable(onClick = onConnect)
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .weight(1f)
+                    .clickable(onClickLabel = stringResource(R.string.home_mirror)) { actions.onBoard(board) }
+                    .heightIn(min = 64.dp)
+                    .padding(start = 16.dp, top = 8.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                IconBadge(boardKindIcon(board.kind))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            board.displayName,
-                            style = MaterialTheme.typography.titleMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (board.favorite) {
-                            Icon(
-                                Icons.Rounded.Star,
-                                contentDescription = stringResource(R.string.board_favorite_tag),
-                                tint = MaterialTheme.colorScheme.secondary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                        if (online) {
-                            Surface(
-                                shape = CircleShape,
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    Box(
-                                        Modifier
-                                            .size(7.dp)
-                                            .clip(CircleShape)
-                                            .background(MaterialTheme.colorScheme.tertiary),
-                                    )
-                                    Text(
-                                        stringResource(R.string.board_online_badge),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                Icon(
+                    boardKindIcon(board.kind),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                )
+                Column(Modifier.weight(1f)) {
                     Text(
-                        subtitle,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        board.displayName,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = if (largeText) 2 else 1,
                         overflow = TextOverflow.Ellipsis,
                     )
+                    BoardSubtitle(board, MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (online && largeText) OnlineBadge()
                 }
-                Icon(
-                    Icons.AutoMirrored.Rounded.KeyboardArrowRight,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                if (online && !largeText) OnlineBadge()
+            }
+            BoardMenu(board, actions, onRename)
+        }
+    }
+}
+
+/** Address and short id: boards of one school often share a name. */
+@Composable
+private fun BoardSubtitle(board: RememberedBoard, color: Color) {
+    val text = remember(board) { BoardIdentity.subtitle(board.hosts, board.fingerprint, board.name, board.nickname) }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (board.favorite) {
+            Icon(
+                Icons.Rounded.Star,
+                contentDescription = stringResource(R.string.board_favorite_tag),
+                tint = MaterialTheme.colorScheme.secondary,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+            color = color,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+@Composable
+private fun OnlineBadge() {
+    Surface(
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.tertiary))
+            Text(stringResource(R.string.board_online_badge), style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun BoardMenu(board: RememberedBoard, actions: HomeActions, onRename: () -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { open = true }, modifier = Modifier.size(48.dp)) {
+            Icon(Icons.Rounded.MoreVert, stringResource(R.string.board_menu_desc, board.displayName))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            val item: @Composable (Int, ImageVector, () -> Unit) -> Unit = { label, icon, onClick ->
+                DropdownMenuItem(
+                    text = { Text(stringResource(label), style = MaterialTheme.typography.bodyLarge) },
+                    leadingIcon = { Icon(icon, contentDescription = null) },
+                    onClick = {
+                        open = false
+                        onClick()
+                    },
                 )
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(
-                        onClick = onToggleFavorite,
-                        modifier = Modifier.size(48.dp).semantics { contentDescription = favDesc },
-                    ) {
-                        Icon(
-                            if (board.favorite) Icons.Rounded.Star else Icons.Rounded.StarOutline,
-                            contentDescription = null,
-                            tint = if (board.favorite) MaterialTheme.colorScheme.secondary
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(
-                        onClick = onRename,
-                        modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = renameDesc },
-                    ) {
-                        Icon(Icons.Rounded.Edit, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(stringResource(R.string.action_rename))
-                    }
-                }
-                TextButton(
-                    onClick = onForget,
-                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = forgetDesc },
-                ) {
-                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(stringResource(R.string.board_forget))
-                }
+            if (board.favorite) {
+                item(R.string.board_menu_unfavorite, Icons.Rounded.StarOutline) { actions.onToggleFavorite(board) }
+            } else {
+                item(R.string.board_menu_favorite, Icons.Rounded.Star) { actions.onToggleFavorite(board) }
             }
+            item(R.string.action_rename, Icons.Rounded.Edit, onRename)
+            item(R.string.board_forget, Icons.Rounded.DeleteOutline) { actions.onForget(board) }
         }
     }
 }

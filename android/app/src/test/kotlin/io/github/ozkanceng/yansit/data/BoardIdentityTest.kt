@@ -70,6 +70,21 @@ class BoardIdentityTest {
     }
 
     @Test
+    fun onlineBoardsComeFirstAndKeepTheirOrder() {
+        val fav = remembered("etap", "192.168.1.10", "aaaa", lastUsedMs = 100, favorite = true)
+        val recent = remembered("etap", "192.168.1.11", "bbbb", lastUsedMs = 900)
+        val old = remembered("etap", "192.168.1.12", "cccc", lastUsedMs = 200)
+        val boards = BoardIdentity.sortRemembered(listOf(old, recent, fav))
+        fun order(vararg online: String) =
+            BoardIdentity.onlineFirst(boards, online.map { fp(it) }.toSet()).map { it.shortId }
+
+        assertEquals(listOf("AAAA", "BBBB", "CCCC"), order())
+        assertEquals(listOf("CCCC", "AAAA", "BBBB"), order("cccc"))
+        assertEquals(listOf("BBBB", "CCCC", "AAAA"), order("cccc", "bbbb"))
+        assertEquals(listOf("AAAA", "BBBB", "CCCC"), order("dddd"))
+    }
+
+    @Test
     fun sortDiscoveredElevatesRememberedFavoritesAndRecentBoards() {
         val dUnknown = DiscoveredBoard("etap", listOf("192.168.1.5"), 47800, prefix("1111"), "board")
         val dRecent = DiscoveredBoard("etap", listOf("192.168.1.6"), 47800, prefix("2222"), "board")

@@ -61,6 +61,12 @@ object BoardIdentity {
                 .thenBy { it.displayName.lowercase() },
         )
 
+    /** Boards seen on this network come first; favourite and recent order stays within both groups. */
+    fun onlineFirst(boards: List<RememberedBoard>, online: Set<Bytes>): List<RememberedBoard> {
+        val (here, elsewhere) = boards.partition { it.fingerprint in online }
+        return here + elsewhere
+    }
+
     /**
      * Keşfedilen tahtalar: favori olarak kayıtlı olanlar en üstte, ardından daha önce bağlanılanlar,
      * sonra yeni keşfedilenler (ad + kısa kimlik sırasıyla).

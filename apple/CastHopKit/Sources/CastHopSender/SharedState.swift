@@ -57,6 +57,11 @@ public enum BoardIdentity {
         }
     }
 
+    /// Boards seen on this network come first; favourite and recent order stays within both groups.
+    public static func onlineFirst(_ receivers: [RememberedReceiver], online: Set<Data>) -> [RememberedReceiver] {
+        receivers.filter { online.contains($0.fingerprint) } + receivers.filter { !online.contains($0.fingerprint) }
+    }
+
     public static func sortDiscovered(_ discovered: [DiscoveredReceiver], remembered: [RememberedReceiver]) -> [DiscoveredReceiver] {
         func match(_ d: DiscoveredReceiver) -> RememberedReceiver? {
             remembered.first { matchesPrefix(fingerprint: $0.fingerprint, prefix: d.fingerprintPrefix) }

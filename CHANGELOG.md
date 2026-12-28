@@ -5,6 +5,10 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [Yayımlanmamış / Unreleased]
 
 ### Eklendi / Added
+- **Yeni ana ekran (Android, iPhone ve iPad):**
+  - Dersteki tahta büyük kartta, tek **Yansıt** düğmesiyle durur. Bu ağda görülen kayıtlı tahta öne geçer; yoksa favori veya son kullanılan gösterilir.
+  - **Ne yansıtılsın?** Ekran veya Kamera seçilir. iPhone ve iPad'de Kamera seçiliyken **Yansıt** kamerayı ek adım olmadan açar.
+  - Diğer tahtalar altta tek satırdır; favori, adlandırma ve unutma ⋮ menüsündedir. Yeni tahta için **QR · Kod · IP** düğmeleri yan yanadır.
 - **Tahta kalemi (Pardus ve Windows alıcı):** Yansıtırken ekrana dokunup **Kalem**'i seçince paylaşılan görüntünün üzerine parmakla veya kalemle yazılır.
   - Kalem, fosforlu ve silgi; 4 renk, 3 kalınlık; **Geri al** ve **Temizle**. Birkaç öğrenci aynı anda yazabilir.
   - **Dondur** görüntüyü sabitler; bağlantı ve ses sürer, **Canlıya dön** beklemeden canlı görüntüyü açar. **Beyaz sayfa** ayrı bir boş sayfadır, görüntünün üzerindeki yazıyı silmez.

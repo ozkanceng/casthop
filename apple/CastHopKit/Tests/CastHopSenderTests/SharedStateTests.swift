@@ -183,4 +183,19 @@ final class SharedStateTests: XCTestCase {
         let parsed = DiscoveryTxt.parse(txt)
         XCTAssertEqual(parsed?.hosts, ["10.0.1.24", "192.168.43.88"])
     }
+
+    func testOnlineBoardsComeFirstAndKeepTheirOrder() {
+        func board(_ byte: UInt8, used: Int64, favorite: Bool = false) -> RememberedReceiver {
+            RememberedReceiver(name: "etap", hosts: [], port: 47800, fingerprint: Data(repeating: byte, count: 32),
+                               keyId: Data(count: 16), pairKey: Data(count: 32), lastUsedMs: used, favorite: favorite)
+        }
+        let boards = BoardIdentity.sortReceivers([board(3, used: 200), board(2, used: 900), board(1, used: 100, favorite: true)])
+        func order(_ online: UInt8...) -> [UInt8] {
+            BoardIdentity.onlineFirst(boards, online: Set(online.map { Data(repeating: $0, count: 32) })).map { $0.fingerprint[0] }
+        }
+        XCTAssertEqual(order(), [1, 2, 3])
+        XCTAssertEqual(order(3), [3, 1, 2])
+        XCTAssertEqual(order(3, 2), [2, 3, 1])
+        XCTAssertEqual(order(9), [1, 2, 3])
+    }
 }
