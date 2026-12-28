@@ -51,7 +51,7 @@ Sıra önemlidir: Paket 1 ve 2 en acil olanlardır ve diğerlerinden bağımsız
 
 ### Paket 1 — Pardus donma ve kapanma (`receiver/`)
 
-**Durum (2026-12-28):** Kodlandı. Adım 1'de planda olmayan D0 bulundu ve asıl neden olarak düzeltildi. Kalıcı deneme: `tools/integration/run.sh` 6d. Kalan: gerçek tahta denetimi (`docs/TESTING.md`, "Tahtada kopma ve kapanma") ve Windows derlemesi (CI).
+**Durum (2026-12-28):** Kodlandı. Adım 1'de planda olmayan D0 bulundu ve asıl neden olarak düzeltildi. Kalıcı deneme: `tools/integration/run.sh` 6d. Kalan: gerçek tahta denetimi (`docs/TESTING.md`, "Tahtada kopma ve kapanma"). Windows derlemesi CI'da geçti.
 
 1. **Önce yeniden üret.** `yansit-deb12` imajında gerçek `avahi-daemon` ile oturum aç, daemon'ı `SIGSTOP` ile durdur, arayüzün IP'sini değiştir, bağlantıyı kes. Arayüzün yanıt süresini ölç. Aynısını takılan bir GStreamer öğesiyle yinele. Sonuç D1/D2'yi doğrulamıyorsa plan burada güncellenir.
 2. **mDNS'i ayır.** Avahi çağrılarının tümü kendi iş parçacığına taşınır; `publish()` hemen döner, yalnız son istek uygulanır, `stop()` süre sınırlıdır.
@@ -76,6 +76,8 @@ Kabul: takılmış Avahi ve takılmış boru hattıyla arayüz 200 ms içinde ya
 Kabul: eski alt ağ, başkasına geçmiş IP, geç uyanan tahta ve mDNS'siz hotspot senaryoları testte ilk dokunuşta bağlanır.
 
 ### Paket 3 — Tahta kalemi ve tam ekran (`receiver/src/qml`)
+
+**Durum (2026-12-28):** Kodlandı. Planda açık kalan kararlar: **Kapat** yazıyı gizler ve canlı görüntüye döner, yazı oturum bitene dek saklanır; beyaz sayfanın yazısı ayrıdır; kalem çubuğunda **Kaydet** (ekran görüntüsü) de vardır; yeni tablet bağlanınca küçültülmüş pencere öne gelir. Kalan: gerçek tahta denetimi (`docs/TESTING.md`, "Tahta kalemi") ve Windows derlemesi (CI).
 
 1. Üst çubuk: **Kalem · Ekran görüntüsü · Tam ekrandan çık · Küçült · Yansıtmayı durdur**. Dokunma hedefi ≥ 72 px; dar pencerede yalnız simge.
 2. `InkCanvas` (C++ `QQuickItem`): çizgiler vektör tutulur, parmak ve kalem girişi yumuşatılır, video çizim yoluna dokunmaz.

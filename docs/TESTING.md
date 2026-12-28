@@ -582,3 +582,22 @@ Amaç: Bağlantı koptuğunda tahtanın donmadığını doğrulamak. Kapsayıcı
 | 5 | Yansıtırken tahtanın Wi-Fi'ını 3 sn kesip açın | Kopma ekranı kendiliğinden kalkar, görüntü sürer | ☐ |
 | 6 | Her durumdan sonra programı kapatın | 3 sn içinde kapanır, "zorla kapat" penceresi çıkmaz | ☐ |
 | 7 | Donma olursa programı yeniden açmadan `~/.cache/yansit/receiver.log` dosyasını kopyalayın | Günlükte "arayüz … yanıt vermiyor, adım" satırı vardır | ☐ |
+
+## Tahta kalemi ve tam ekran (gerçek Pardus ve Windows tahta)
+
+Hazırlık: tablet tahtaya yansıtıyor, tahta 1080p; varsa 4K tahtada yineleyin.
+
+| # | Adım | Beklenen | Sonuç |
+|---|---|---|---|
+| 1 | Ekrana dokunun, **Kalem**'e basın, parmakla ve tahtanın kalemiyle el yazısı yazın | Çizgi parmağın altında kalır, köşesiz ve yumuşaktır; dokunuş üst çubuğu açmaz | ☐ |
+| 2 | İki kişi aynı anda yazsın; biri yazarken diğeri renk seçsin | İki çizgi de ayrı çizilir, kopmaz | ☐ |
+| 3 | Fosforluyla yazının üstünden geçin, silgiyle ortadan silin, **Geri al**'a iki kez basın | Yazı okunur kalır; silgi yalnız değdiği yeri siler; her basış bir işlemi geri alır | ☐ |
+| 4 | **Dondur**'a basın, tablette sayfayı değiştirin ve ses çalın, sonra **Canlıya dön** | Görüntü durur, ses sürer; dönüşte güncel sayfa hemen gelir | ☐ |
+| 5 | **Beyaz sayfa**'da yazın, düğmeye yeniden basın | Görüntü ve üstündeki yazı yerindedir; sayfaya dönünce sayfadaki yazı durur | ☐ |
+| 6 | Üstüne yazılmış görüntüde **Kaydet**; `Resimler/CastHop` klasörünü açın | Dosyada görüntü ve yazı var, düğmeler yok | ☐ |
+| 7 | 60 fps video oynatırken 1 dk aralıksız yazın | Görüntü takılmaz; `receiver.log`/`--stats-file` atılan kare, yazmadan yapılan denemeden yüksek değil | ☐ |
+| 8 | Yazıp **Kapat** → **Tam ekrandan çık** → yeniden **Kalem** | Yazı görüntüde aynı yerdedir | ☐ |
+| 9 | **Küçült**, sonra görev çubuğundan açın | Masaüstü görünür, yansıtma kopmaz; pencere yeniden tam ekran açılır | ☐ |
+| 10 | Küçültülmüşken yansıtmayı bitirip başka tabletle bağlanın | CastHop kendiliğinden öne gelir | ☐ |
+| 11 | Yazı varken tabletin Wi-Fi'ını 5 sn kapatıp açın; sonra yansıtmayı bitirip yeniden başlatın | Kısa kopmada yazı kalır; yeni oturum boş başlar | ☐ |
+| 12 | Yazarken tableti döndürün | Yazı bozulmaz, tahtadaki yerinde kalır | ☐ |

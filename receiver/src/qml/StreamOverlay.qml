@@ -8,11 +8,14 @@ Item {
     id: root
 
     required property QtObject receiver
+    required property Item video
 
     property bool fullScreen: false
+    property string scaling: "fit"
 
     signal screenshotRequested
-    signal exitFullScreenRequested
+    signal toggleFullScreenRequested
+    signal minimizeRequested
 
     function showToast(message) {
         toastText.text = message
@@ -25,10 +28,14 @@ Item {
     property bool barShown: false
 
     onVisibleChanged: {
-        if (visible)
+        if (visible) {
             showBar()
-        else
+        } else {
             barShown = false
+            shotDelay.stop()
+            ink.barHidden = false
+            ink.reset()
+        }
     }
 
     function showBar() {
@@ -36,10 +43,21 @@ Item {
         hideTimer.restart()
     }
 
+    // Bilgi ve kalem çubuğu görüntüye girmesin: gizlenme animasyonundan sonra al.
+    function takeScreenshot() {
+        barShown = false
+        toast.visible = false
+        ink.barHidden = true
+        shotDelay.start()
+    }
+
     Timer {
         id: shotDelay
         interval: 250
-        onTriggered: root.screenshotRequested()
+        onTriggered: {
+            root.screenshotRequested()
+            ink.barHidden = false
+        }
     }
 
     Timer {
@@ -53,8 +71,22 @@ Item {
         onClicked: root.barShown ? (root.barShown = false) : root.showBar()
     }
 
+    InkScreen {
+        id: ink
+        anchors.fill: parent
+        receiver: root.receiver
+        video: root.video
+        scaling: root.scaling
+        onScreenshotRequested: root.takeScreenshot()
+        onCloseRequested: {
+            close()
+            root.showBar()
+        }
+    }
+
     Rectangle {
         id: bar
+        readonly property bool compact: width < 1700 * Theme.scale
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -119,19 +151,48 @@ Item {
                 }
             }
 
-            TouchButton {
-                text: qsTr("Screenshot")
-                onClicked: {
-                    // Bilgi çubuğu görüntüye girmesin: gizlenme animasyonundan sonra al.
-                    root.barShown = false
-                    shotDelay.start()
-                }
-            }
+            RowLayout {
+                spacing: Theme.space2
 
-            TouchButton {
-                danger: true
-                text: qsTr("Stop mirroring")
-                onClicked: root.receiver.stopSession()
+                TouchButton {
+                    primary: true
+                    compact: bar.compact
+                    glyph: "pen"
+                    text: qsTr("Pen")
+                    onClicked: {
+                        root.barShown = false
+                        ink.open()
+                    }
+                }
+
+                TouchButton {
+                    compact: bar.compact
+                    glyph: "camera"
+                    text: qsTr("Screenshot")
+                    onClicked: root.takeScreenshot()
+                }
+
+                TouchButton {
+                    compact: bar.compact
+                    glyph: root.fullScreen ? "exitFullScreen" : "fullScreen"
+                    text: root.fullScreen ? qsTr("Exit full screen") : qsTr("Full screen")
+                    onClicked: root.toggleFullScreenRequested()
+                }
+
+                TouchButton {
+                    compact: bar.compact
+                    glyph: "minimize"
+                    text: qsTr("Minimize")
+                    onClicked: root.minimizeRequested()
+                }
+
+                TouchButton {
+                    danger: true
+                    compact: bar.compact
+                    glyph: "stop"
+                    text: qsTr("Stop mirroring")
+                    onClicked: root.receiver.stopSession()
+                }
             }
         }
     }
@@ -139,7 +200,7 @@ Item {
     // Duraklatma bildirimi: son kare arkada kalır.
     Rectangle {
         anchors.centerIn: parent
-        visible: root.state === "paused"
+        visible: root.state === "paused" && !ink.frozen && !ink.blankPage
         width: noticeText.implicitWidth + Theme.space4 * 2
         height: noticeText.implicitHeight + Theme.space3 * 2
         radius: Theme.radius
@@ -163,7 +224,7 @@ Item {
         visible: root.state === "reconnecting"
         receiver: root.receiver
         fullScreen: root.fullScreen
-        onExitFullScreenRequested: root.exitFullScreenRequested()
+        onExitFullScreenRequested: root.toggleFullScreenRequested()
     }
 
     // Kısa bildirim (ör. ekran görüntüsü kaydedildi).
@@ -172,7 +233,7 @@ Item {
         visible: false
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: Theme.space4
+        anchors.bottomMargin: Theme.space4 + (ink.visible ? Math.round(140 * Theme.scale) : 0)
         width: Math.min(parent.width - Theme.space4 * 2, toastText.implicitWidth + Theme.space3 * 2)
         height: toastText.implicitHeight + Theme.space2 * 2
         radius: Theme.radius

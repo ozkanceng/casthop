@@ -9,6 +9,7 @@
 #include "app/UpdateChecker.h"
 #include "common/Exit.h"
 #include "media/CpuVideoItem.h"
+#include "media/InkCanvas.h"
 #include "media/VideoPipeline.h"
 #include "protocol/Control.h"
 
@@ -315,6 +316,8 @@ int runGui(int argc, char* argv[]) {
         });
 
     qmlRegisterType<yansit::media::CpuVideoItem>("Yansit.Video", 1, 0, "CpuVideoItem");
+    qmlRegisterType<yansit::media::InkCanvas>("Yansit.Video", 1, 0, "InkCanvas");
+    qmlRegisterType<yansit::media::InkLayer>("Yansit.Video", 1, 0, "InkLayer");
 
     auto engine = std::make_unique<QQmlApplicationEngine>();
     // Qt 6.4: qt_add_qml_module modülü qrc:/Yansit/ altına koyar ama "qrc:/" varsayılan içe aktarma yollarında yok.

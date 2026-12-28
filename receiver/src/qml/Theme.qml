@@ -28,6 +28,12 @@ QtObject {
     // Video üstü katmanlar: arka plan rengi, %84 opak
     readonly property color scrim: dark ? "#D60C131C" : "#EBFFFFFF"
 
+    // Ink on the board. The same in both themes: it lies on the picture or on the white page.
+    readonly property color paper: "#FFFFFF"
+    readonly property var penColors: ["#E02424", "#1259C3", "#12803C", "#111111"]
+    readonly property var highlighterColors: ["#FFE100", "#6BEB34", "#FF66B3", "#39C5FF"]
+    readonly property real highlighterOpacity: 0.45
+
     // Boşluk ölçeği (px, 1080p taban; [scale] ile çarpılır)
     readonly property int space1: Math.round(8 * scale)
     readonly property int space2: Math.round(16 * scale)

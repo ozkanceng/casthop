@@ -21,6 +21,65 @@
     </message>
 </context>
 <context>
+    <name>InkScreen</name>
+    <message>
+        <source>Pen</source>
+        <translation>Kalem</translation>
+    </message>
+    <message>
+        <source>Highlighter</source>
+        <translation>Fosforlu</translation>
+    </message>
+    <message>
+        <source>Eraser</source>
+        <translation>Silgi</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Renk %1</translation>
+    </message>
+    <message>
+        <source>Thin</source>
+        <translation>İnce</translation>
+    </message>
+    <message>
+        <source>Medium</source>
+        <translation>Orta</translation>
+    </message>
+    <message>
+        <source>Thick</source>
+        <translation>Kalın</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Geri al</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Temizle</translation>
+    </message>
+    <message>
+        <source>Go live</source>
+        <translation>Canlıya dön</translation>
+    </message>
+    <message>
+        <source>Freeze</source>
+        <translation>Dondur</translation>
+    </message>
+    <message>
+        <source>Blank page</source>
+        <translation>Beyaz sayfa</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Kaydet</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Kapat</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>CastHop</source>
@@ -155,6 +214,22 @@
 </context>
 <context>
     <name>StreamOverlay</name>
+    <message>
+        <source>Pen</source>
+        <translation>Kalem</translation>
+    </message>
+    <message>
+        <source>Exit full screen</source>
+        <translation>Tam ekrandan çık</translation>
+    </message>
+    <message>
+        <source>Full screen</source>
+        <translation>Tam ekran</translation>
+    </message>
+    <message>
+        <source>Minimize</source>
+        <translation>Küçült</translation>
+    </message>
     <message>
         <source>%1 ms · %2 Mbps</source>
         <translation>%1 ms · %2 Mbps</translation>

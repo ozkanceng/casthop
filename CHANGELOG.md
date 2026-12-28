@@ -5,6 +5,11 @@ Biçim [Keep a Changelog](https://keepachangelog.com/tr-TR/1.1.0/) esaslıdır; 
 ## [Yayımlanmamış / Unreleased]
 
 ### Eklendi / Added
+- **Tahta kalemi (Pardus ve Windows alıcı):** Yansıtırken ekrana dokunup **Kalem**'i seçince paylaşılan görüntünün üzerine parmakla veya kalemle yazılır.
+  - Kalem, fosforlu ve silgi; 4 renk, 3 kalınlık; **Geri al** ve **Temizle**. Birkaç öğrenci aynı anda yazabilir.
+  - **Dondur** görüntüyü sabitler; bağlantı ve ses sürer, **Canlıya dön** beklemeden canlı görüntüyü açar. **Beyaz sayfa** ayrı bir boş sayfadır, görüntünün üzerindeki yazıyı silmez.
+  - Yazı pencere boyutu değişince görüntüdeki yerinde kalır, kısa kopmada korunur, oturum bitince silinir. **Kaydet** görüntüyü yazıyla birlikte, düğmeler olmadan kaydeder.
+- **Yansıtırken Tam ekrandan çık ve Küçült (Pardus ve Windows alıcı):** İkisi de üst çubukta. Küçültülen pencere geri açılınca önceki gibi tam ekran olur; yeni bir tablet bağlanınca veya onay isteyince kendiliğinden öne gelir.
 - **Kopma ekranı (Pardus ve Windows alıcı):** Bağlantı kopunca son görüntü karartılır, geri sayım ve **Bitir** ile **Tam ekrandan çık** düğmeleri hemen gelir; süre dolunca QR ekranı açılır. Yalnız görüntü bağlantısı koptuğunda da 3 sn sonra aynı ekran çıkar; önce son kare uyarısız dururdu.
 - **"Bağlanıyor" ekranı ne yaptığını yazar (Android, iPhone ve iPad):** Hatırlanan tahtada kayıtlı adres deneniyor, ağda aranıyor veya yeni adresi bulundu.
 

@@ -152,7 +152,12 @@ appsrc name=src is-live=true format=time do-timestamp=false
 - VA çözücülerde `compliance=flexible`: göndericide B-kare yok, kareler sıra değiştirmez; varsayılanda High profil canlı akış bir sonraki kareyi bekler.
 - Video `sync=false`: kare çözülür çözülmez çizilir (canlılık > akıcılık). Çözücü önünde sıkışma: `Session`, decoder'a verilmemiş sıkıştırılmış veri > 3 kare ise sonraki IDR'ye kadar atar ve `KEYFRAME_REQUEST` gönderir.
 - Ölçekleme (sığdır/doldur): `VideoView.qml` `GstGLQt6VideoItem` kutusunu boyutlandırır, en-boy `force-aspect-ratio` ile korunur. "Sığdır" modunda ekrana sığan ve en çok %4 büyütülecek kare (ör. kodlayıcı hizalamasıyla 1728×1072, 1080p tahtada) kendi boyutunda, tam cihaz pikseline hizalı gösterilir: bütün resmi birkaç yüzde yeniden örneklemek yazıların tamamını yumuşatır. Kural `media/VideoFit` içindedir (CPU çizici `CpuVideoItem` doğrudan kullanır, QML aynı kuralı uygular; `test_video_fit`).
-- Ekran görüntüsü: `last-sample` → `gst_video_convert_sample(..., image/png)` → `~/Resimler/CastHop/`.
+- Ekran görüntüsü: `ScreenshotTool` pencereyi yakalar (`grabWindow`, tahta kalemi dahil; çubuklar önce gizlenir) → `~/Resimler/CastHop/`.
+- Tahta kalemi: `media/InkStrokes` (yalnız STL) çizgileri, geri almayı ve silgiyi tutar; `media/InkCanvas` parmakları alır, `InkLayer` çizer; araçlar `qml/InkScreen.qml` içindedir.
+  - Video yoluna dokunmaz: çizgiler videonun üstünde ayrı üçgenlerdir. Kenar yumuşatma son pikselin saydamlığıyla yapılır; pencerede çoklu örnekleme açılmaz. Çizerken yalnız çizginin son parçası yeniden üretilir.
+  - Koordinatlar görüntünün merkezine göre ve görüntü yüksekliği birimindedir; pencere veya yön değişince yazı bozulmaz.
+  - Dondur, video öğesinin tek seferlik kopyasıdır (`ShaderEffectSource`, `live: false`); altta çözme ve çizim sürdüğü için canlıya dönüş anahtar kare beklemez.
+  - Yazılım sahne grafiği üçgen çizemez; orada çizgiler `QPainter` ile resme çizilir.
 
 **Ses pipeline**
 

@@ -68,6 +68,8 @@ add_library(yansit_core STATIC
     media/AudioPipeline.h
     media/CallbackLink.h
     media/InFlightFrames.h
+    media/InkStrokes.cpp
+    media/InkStrokes.h
     media/LatencyPattern.cpp
     media/LatencyPattern.h
     media/VideoFit.cpp
@@ -101,6 +103,8 @@ qt_add_executable(casthop
     app/ScreenshotTool.h
     media/CpuVideoItem.cpp
     media/CpuVideoItem.h
+    media/InkCanvas.cpp
+    media/InkCanvas.h
 )
 
 target_compile_definitions(casthop PRIVATE
@@ -109,11 +113,14 @@ target_compile_definitions(casthop PRIVATE
 set(YANSIT_QML_FILES
     qml/ApprovalDialog.qml
     qml/CpuVideoView.qml
+    qml/InkScreen.qml
+    qml/InkToolButton.qml
     qml/Main.qml
     qml/ReconnectScreen.qml
     qml/SettingsPanel.qml
     qml/StreamOverlay.qml
     qml/Theme.qml
+    qml/ToolIcon.qml
     qml/TouchButton.qml
     qml/UpdateDialog.qml
     qml/VideoView.qml
